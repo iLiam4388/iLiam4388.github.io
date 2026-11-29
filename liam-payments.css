@@ -10,7 +10,7 @@
 #liam-payment-packs{display:block}
 #liam-shop .lc-featured-section,.lc-featured-packs-section{margin:24px 0 30px;padding:clamp(12px,2vw,24px);border:1px solid #d6ad55;border-radius:20px;background:var(--lc-panel,#182640);box-sizing:border-box;color:var(--lc-text,#fff)}
 .lc-featured-section .lc-featured-heading{margin:0 0 16px;text-align:center;font-size:clamp(1.55rem,4vw,2.45rem);font-weight:900;line-height:1.15;color:inherit;text-transform:uppercase;letter-spacing:.035em}
-#liam-shop .lc-featured-grid,.lc-payment-packs.lc-featured-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin:0}
+#liam-shop .lc-featured-grid,.lc-payment-packs.lc-featured-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),360px));justify-content:center;gap:16px;margin:0}
 #liam-shop .lc-featured-card,.lc-featured-packs-section .lc-featured-card{min-width:0;padding:clamp(14px,2.5vw,24px);border:2px solid #e6ba60;box-shadow:0 0 18px #e6ba6033}
 #liam-shop .lc-featured-card img{width:100%;max-height:300px;aspect-ratio:14/9;object-fit:contain}
 #liam-shop .lc-featured-card h3,.lc-featured-packs-section .lc-featured-card h3{font-size:clamp(1.2rem,3vw,1.65rem);overflow-wrap:anywhere}
@@ -19,4 +19,4 @@
 .lc-featured-packs-section .lc-pack-buy{font-size:1rem;padding:12px 24px}
 #liam-shop .lc-featured-card .lc-button{margin-top:4px}
 .lc-regular-packs{margin:20px 0}
-@media(max-width:600px){#liam-shop .lc-featured-grid,.lc-payment-packs.lc-featured-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){#liam-shop .lc-featured-grid,.lc-payment-packs.lc-featured-grid{grid-template-columns:minmax(0,360px)}}
