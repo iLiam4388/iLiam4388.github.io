@@ -87,15 +87,21 @@ function render(){
  wallet.textContent='Balance: '+(balance===null?'—':balance.toLocaleString()+' '+coinsName);
  cards.replaceChildren();
  if(returnedFromCheckout)return;
- for(const [id,coins,cents] of [...packs].sort((a,b)=>Number(featured.packs.includes(b[0]))-Number(featured.packs.includes(a[0])))){
-  const card=document.createElement('article');card.className='lc-pack-card';
+ const featuredSection=document.createElement('section');featuredSection.className='lc-featured-section lc-featured-packs-section';featuredSection.setAttribute('aria-labelledby','lc-most-popular-title');
+ const featuredHeading=document.createElement('h2');featuredHeading.id='lc-most-popular-title';featuredHeading.className='lc-featured-heading';featuredHeading.textContent='Most Popular';
+ const featuredGrid=document.createElement('div');featuredGrid.className='lc-payment-packs lc-featured-grid';featuredSection.append(featuredHeading,featuredGrid);
+ const regularGrid=document.createElement('div');regularGrid.className='lc-payment-packs lc-regular-packs';
+ for(const [id,coins,cents] of packs){
+  const highlighted=featured.packs.includes(id),card=document.createElement('article');card.className='lc-pack-card'+(highlighted?' lc-featured-card':'');
   const img=document.createElement('div');img.className='lc-pack-icon';img.setAttribute('aria-hidden','true');img.textContent='LC';
   const name=document.createElement('h3');name.textContent=coins.toLocaleString()+' LC';
   const price=document.createElement('strong');price.textContent=(cents/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
   const btn=document.createElement('button');btn.type='button';btn.className='lc-pack-buy';btn.disabled=busy||!!pending||!backend||!current||!ready||!checkoutConfigured||(live&&!liveAuthorized);btn.textContent=(busy||pending)?'Checkout pending':live?'Buy coins':'Test checkout';
   btn.onclick=()=>openCheckout(id,coins,cents);
-  card.append(img,name,price,btn);if(featured.packs.includes(id)){const badge=document.createElement('span');badge.className='lc-featured-mark';badge.textContent='★ Featured';card.append(badge)}if(featuredAdmin){const featureBtn=document.createElement('button');featureBtn.type='button';featureBtn.className='lc-feature-toggle';featureBtn.textContent=featured.packs.includes(id)?'Unfeature':'Feature';featureBtn.onclick=()=>toggleFeatured('packs',id).catch(e=>setStatus(e.message));card.append(featureBtn)}cards.append(card);
+  card.append(img,name,price,btn);if(featuredAdmin){const featureBtn=document.createElement('button');featureBtn.type='button';featureBtn.className='lc-feature-toggle';featureBtn.textContent=featured.packs.includes(id)?'Unfeature':'Feature';featureBtn.onclick=()=>toggleFeatured('packs',id).catch(e=>setStatus(e.message));card.append(featureBtn)}(highlighted?featuredGrid:regularGrid).append(card);
  }
+ if(featuredGrid.childElementCount)cards.append(featuredSection);
+ if(regularGrid.childElementCount)cards.append(regularGrid);
 }
 function closeCheckout(keepReturnWindow=false){
  checkoutVersion++;polling=false;
