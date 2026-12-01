@@ -110,21 +110,14 @@ service cloud.firestore {
     function lcOwn(uid, item) {
       return exists(lcWallet(uid)) && item in get(lcWallet(uid)).data.owned;
     }
+    function lcCatalogPrice(item) {
+      return {'follower':250,'glasses':75,'hat':75,'purple':50,'green':50,'gold':100,'frame':100,'gradient':125,'username':75,'cursor':150,'texture':150,'tag':100,'wallpaper':75,'cursorPink':100,'cursorMint':100,'cursorPurple':150,'cursorGold':200,'cursorPixel':200,'cursorStar':250,'cursorIce':300,'cursorFire':300,'cursorGalaxy':400,'cursorGlitch':450,'cursorRainbow':500,'cursorDot':600,'themeGalaxy':250,'themeSunset':180,'themeOcean':220,'themeCyber':260,'themeArcade':280,'themeAurora':300,'themeCloud':180,'themeCrystal':350,'themeMidnight':100,'themeRetro':300,'accBow':50,'accCap':75,'accSleep':100,'accHeart':120,'accHeadphones':150,'accTop':175,'accPirate':200,'accGamer':250,'accHalo':300,'accWings':350,'accCrown':500,'accPlanets':750,'profSilver':75,'profNeon':100,'profSunset':150,'profMetal':200,'profRainbow':350,'ringSilver':50,'ringNeon':100,'ringRainbow':150,'ringFire':250,'ringLightning':300,'ringGalaxy':450,'ringDiamond':600,'profSparkles':400,'profBanner':450,'profGalaxy':600,'buddyStar':300,'buddyCloud':250,'buddyRobot':450,'buddyPixel':350,'buddyPlanet':600,'packSticker':100,'packGalaxy':150,'packIcons':200,'dotRed':75,'dotOrange':75,'dotPink':75,'dotTeal':100,'dotNavy':100,'dotLavender':100,'dotWhite':125,'dotBlack':150,'eyeRound':90,'eyeAviator':140,'eyePixel':150,'eyeStar':200,'hatBucket':100,'hatWizard':200,'hatBeret':110,'hatSpace':250,'avatarRose':80,'avatarOcean':80,'avatarMint':80,'avatarGold':120,'avatarNight':100,'bannerAurora':200,'bannerSunset':180,'bannerOcean':180,'bannerPixel':220,'bannerMidnight':150,'tagExplorer':75,'tagCreator':100,'tagGamer':100,'tagCollector':125,'tagStar':150,'tagCosmic':180}.get(item, -1);
+    }
     function lcPrice(item, price) {
-      return (item == 'follower' && price == 250)
-          || (item == 'glasses' && price == 75)
-          || (item == 'hat' && price == 75)
-          || (item == 'purple' && price == 50)
-          || (item == 'green' && price == 50)
-          || (item == 'gold' && price == 100)
-          || (item == 'frame' && price == 100)
-          || (item == 'gradient' && price == 125)
-          || (item == 'username' && price == 75)
-          || (item == 'cursor' && price == 150)
-          || (item == 'texture' && price == 150)
-          || (item == 'tag' && price == 100)
-          || (item == 'wallpaper' && price == 75)
-          || ({'cursorPink':100,'cursorMint':100,'cursorPurple':150,'cursorGold':200,'cursorPixel':200,'cursorStar':250,'cursorIce':300,'cursorFire':300,'cursorGalaxy':400,'cursorGlitch':450,'cursorRainbow':500,'cursorDot':600,'themeGalaxy':250,'themeSunset':180,'themeOcean':220,'themeCyber':260,'themeArcade':280,'themeAurora':300,'themeCloud':180,'themeCrystal':350,'themeMidnight':100,'themeRetro':300,'accBow':50,'accCap':75,'accSleep':100,'accHeart':120,'accHeadphones':150,'accTop':175,'accPirate':200,'accGamer':250,'accHalo':300,'accWings':350,'accCrown':500,'accPlanets':750,'profSilver':75,'profNeon':100,'profSunset':150,'profMetal':200,'profRainbow':350,'ringSilver':50,'ringNeon':100,'ringRainbow':150,'ringFire':250,'ringLightning':300,'ringGalaxy':450,'ringDiamond':600,'profSparkles':400,'profBanner':450,'profGalaxy':600,'buddyStar':300,'buddyCloud':250,'buddyRobot':450,'buddyPixel':350,'buddyPlanet':600,'packSticker':100,'packGalaxy':150,'packIcons':200,'dotRed':75,'dotOrange':75,'dotPink':75,'dotTeal':100,'dotNavy':100,'dotLavender':100,'dotWhite':125,'dotBlack':150,'eyeRound':90,'eyeAviator':140,'eyePixel':150,'eyeStar':200,'hatBucket':100,'hatWizard':200,'hatBeret':110,'hatSpace':250,'avatarRose':80,'avatarOcean':80,'avatarMint':80,'avatarGold':120,'avatarNight':100,'bannerAurora':200,'bannerSunset':180,'bannerOcean':180,'bannerPixel':220,'bannerMidnight':150,'tagExplorer':75,'tagCreator':100,'tagGamer':100,'tagCollector':125,'tagStar':150,'tagCosmic':180}.get(item, -1) == price && price > 0);
+      return price > 0 && lcCatalogPrice(item) == price;
+    }
+    function lcExclusive(uid) {
+      return get(/databases/$(database)/documents/profiles/$(uid)).data.get('idotFaviconGranted', false) == true;
     }
     function lcPost(uid, postId, featured) {
       return postId is string && postId.size() > 0 && postId.size() < 100
@@ -222,7 +215,9 @@ service cloud.firestore {
             && !(request.resource.data.action in resource.data.owned)
             && request.resource.data.owned == resource.data.owned.concat([request.resource.data.action])
             && request.resource.data.postId == ''
-            && lcPrice(request.resource.data.action, resource.data.balance - request.resource.data.balance))
+            && (lcPrice(request.resource.data.action, resource.data.balance - request.resource.data.balance)
+              || (lcExclusive(uid) && lcCatalogPrice(request.resource.data.action) > 0
+                && request.resource.data.balance == resource.data.balance)))
           || (request.resource.data.get('lastPostReward', null) == resource.data.get('lastPostReward', null)
             && request.resource.data.get('lastDaily', null) == resource.data.get('lastDaily', null)
             && request.resource.data.owned == resource.data.owned
