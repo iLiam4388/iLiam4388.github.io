@@ -77,7 +77,8 @@ async function openverseStock(q){
 }
 async function searchStock(kind,q){
  if(stockBlocked(q))throw Error('This search is blocked by SafeSearch.');
- const local=kind==='Image'?ORIGINAL_STOCK.filter(([id,title,tags])=>stockMatches(q,title+' '+tags)).map(([id,title])=>({kind,url:originalStockURL(id),thumb:originalStockURL(id),title,credit:['iLiam','Original artwork',originalStockURL(id)]})):SITE_VIDEO_STOCK.filter(([path,title,tags])=>stockMatches(q,title+' '+tags)).map(([path,title])=>({kind,url:new URL('./'+path,import.meta.url).href,title,credit:['iLiam','Site gallery',new URL('./videos.html',import.meta.url).href]}));
+ // Original artwork files are retained only for previously shared posts, not stock search.
+ const local=kind==='Image'?[]:SITE_VIDEO_STOCK.filter(([path,title,tags])=>stockMatches(q,title+' '+tags)).map(([path,title])=>({kind,url:new URL('./'+path,import.meta.url).href,title,credit:['iLiam','Site gallery',new URL('./videos.html',import.meta.url).href]}));
  const online=kind==='Image'&&q.trim()?openverseStock(q).catch(()=>[]):Promise.resolve([]);
  const combine=async(remote=[])=>{const ext=await online;const seen=new Set();return [...ext,...local,...remote].filter(m=>!seen.has(m.url)&&seen.add(m.url)).slice(0,45);};
  const entries=(SAFE_STOCK[kind]||[]).filter(([name,,tags])=>stockMatches(q,name+' '+tags));
