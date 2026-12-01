@@ -100,6 +100,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 .post.legacy-post{box-shadow:0 0 12px #ff66ff66;background:linear-gradient(#704083,#34104f)}
 .media-choice{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}.media-choice button{display:inline-flex;align-items:center;gap:7px;padding:10px 15px;border:2px solid #77d6ff;border-radius:10px;background:#10426d;color:#fff;cursor:pointer;font:inherit}.media-choice button[aria-pressed="true"]{background:#087e94;border-color:#fff}.media-fields[hidden],.media-fields input[hidden]{display:none!important}.media-caption{font-weight:700;color:#a7eafe;margin-top:12px}</style>
 <link rel="stylesheet" href="nav-badges.css?v=1">
+<link rel="stylesheet" href="community-media.css?v=1">
 </head>
 <body>
 <h1 data-nav-badge-page="community" class="page-title">COMMUNITY</h1>
@@ -139,7 +140,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 <button class="tool-btn" type="button" id="linkButton">🔗 Link</button>
 </div>
 <textarea id="postText" maxlength="2000" placeholder="Write something. Use **bold**, *italic*, __underline__, or add links."></textarea>
-<div class="media-choice"><button id="postImageChoice" type="button" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m21 16-6-6L5 21"/></svg> Image</button><button id="postVideoChoice" type="button" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 8 6 4-6 4z"/></svg> Video</button></div><div class="media-fields" id="postMediaFields" hidden><input id="imageUrl" type="url" placeholder="Paste an image address" hidden><input id="videoUrl" type="url" placeholder="Paste a YouTube or direct video address" hidden><button id="postMediaAdd" type="button">Add</button></div><div id="postMediaChips" class="iliam-attachment-chips" hidden></div>
+<div class="media-choice"><button id="postImageChoice" type="button" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m21 16-6-6L5 21"/></svg> Add Image</button><button id="postVideoChoice" type="button" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 8 6 4-6 4z"/></svg> Add Video</button></div><div class="media-fields" id="postMediaFields" hidden><input id="imageUrl" type="url" placeholder="Paste an image address" hidden><input id="videoUrl" type="url" placeholder="Paste a YouTube or direct video address" hidden><button id="postMediaAdd" type="button">Add</button></div><div id="postMediaChips" class="iliam-attachment-chips" hidden></div>
 <button class="post-btn" id="postButton" type="button" disabled>POST</button>
 </section>
 
@@ -233,6 +234,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 
 <script type="module">
 import {installAdmin} from './community-admin.js?v=nav-badges-2';
+import {openMediaPicker,editSketch,encodeMeta,decodeMeta,isDeviceMedia,installMediaViewer} from './community-media.js?v=1';
 import {dotAvatar,styleIdentity,appearanceForProfile} from "./idot-render.js?v=6";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import{getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,deleteUser}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
@@ -450,32 +452,28 @@ function richText(value){
 
 function mediaEncode(kind,url){return "⟦iLiam-media:v1:"+kind+":"+encodeURIComponent(url)+"⟧";}
 function mediaParse(raw){
- const items=[];
+ const items=[],meta=[];
  const withoutLegacy=String(raw||"").replace(/\[iLiam (?:Image|Video)\]\(https?:\/\/[^\s)]+\)/g,"");
- const text=withoutLegacy.replace(/⟦iLiam-media:v1:(Image|Video):([^⟧]+)⟧/g,(whole,kind,encoded)=>{
-  let url;try{url=decodeURIComponent(encoded);const parsed=new URL(url);if(!["https:","http:"].includes(parsed.protocol))return whole;}catch{return whole;}
+ const text=withoutLegacy.replace(/⟦iLiam-media-meta:v1:(\d+):([A-Za-z0-9_-]+)⟧/g,(_,i,data)=>{if(Number(i)<8)meta[Number(i)]=decodeMeta(data);return "";}).replace(/⟦iLiam-media:v1:(Image|Video):([^⟧]+)⟧/g,(whole,kind,encoded)=>{
+  let url;try{url=decodeURIComponent(encoded);if(!isDeviceMedia(url)&&!safeUrl(url))return whole;}catch{return whole;}
   items.push({kind,url});return "";
  });
+ items.forEach((m,i)=>Object.assign(m,meta[i]||{}));
  return {text:text.trim(),items};
 }
-function mediaPack(text,items){return [text.trim(),...items.map(m=>mediaEncode(m.kind,m.url))].filter(Boolean).join("\n");}
+function mediaPack(text,items){return [text.trim(),...items.flatMap((m,i)=>{const data=encodeMeta(m);return [mediaEncode(m.kind,m.url),data?"⟦iLiam-media-meta:v1:"+i+":"+data+"⟧":""];})].filter(Boolean).join("\n");}
 function mediaChips(el,items){
  el.replaceChildren();items.forEach((m,i)=>{
-  const chip=document.createElement("span");chip.className="iliam-attachment-chip";chip.append(document.createTextNode(m.kind+" "+(i+1)+" "));
+  const chip=document.createElement("span");chip.className="iliam-attachment-chip";chip.append(document.createTextNode(m.kind+" "+(i+1)+(isDeviceMedia(m.url)?" · Device only":"")+" "));
+  const sketch=document.createElement("button");sketch.type="button";sketch.className="cm-sketch-btn";sketch.textContent=m.kind==="Video"?"Animated sketch":"Sketch";sketch.onclick=()=>editSketch(m,()=>mediaChips(el,items));chip.append(sketch);
   const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Remove "+m.kind);
   remove.onclick=()=>{items.splice(i,1);mediaChips(el,items);};chip.append(remove);el.append(chip);
  });el.hidden=!items.length;
 }
-
 function postTextOnly(text){return mediaParse(text).text;}
 function postMediaHtml(text){
- const items=mediaParse(text).items,images=items.filter(m=>m.kind==="Image"),videos=items.filter(m=>m.kind==="Video");
- const imageHtml=images.length>2
-  ?'<div class="post-image-gallery" role="region" aria-label="Post image gallery, scroll horizontally to view '+images.length+' photos" tabindex="0">'+images.map((m,i)=>'<img class="post-image" alt="Post image '+(i+1)+' of '+images.length+'" loading="lazy" src="'+escapeHtml(m.url)+'">').join("")+'</div><div class="post-gallery-label">'+images.length+' photos · Scroll to view more</div>'
-  :images.map((m,i)=>'<img class="post-image" alt="Post image '+(i+1)+'" loading="lazy" src="'+escapeHtml(m.url)+'">').join("");
- return imageHtml+videos.map(m=>videoMarkup(m.url)).join("");
+ return mediaParse(text).items.map(m=>'<div class="cm-attachment" data-cm-media="'+escapeHtml(JSON.stringify(m))+'"></div>').join("");
 }
-
 function videoMarkup(url){
  const safe=safeUrl(url);if(!safe)return"";
  try{
@@ -709,27 +707,20 @@ resetCommunityButton.addEventListener("click",async()=>{
 });
 
 
-let activePostMedia="";
-const postMediaFields=$("postMediaFields"),postImageChoice=$("postImageChoice"),postVideoChoice=$("postVideoChoice");
 const postAttachments=[],postChip=$("postMediaChips");
-function selectPostMedia(kind){
- activePostMedia=activePostMedia===kind?"":kind;
- postMediaFields.hidden=!activePostMedia;imageUrl.hidden=activePostMedia!=="image";videoUrl.hidden=activePostMedia!=="video";
- postImageChoice.setAttribute("aria-pressed",String(activePostMedia==="image"));postVideoChoice.setAttribute("aria-pressed",String(activePostMedia==="video"));
- if(activePostMedia!=="image")imageUrl.value="";if(activePostMedia!=="video")videoUrl.value="";
- if(activePostMedia)(activePostMedia==="image"?imageUrl:videoUrl).focus();
-}
-postImageChoice.onclick=()=>selectPostMedia("image");postVideoChoice.onclick=()=>selectPostMedia("video");
-$("postMediaAdd").onclick=()=>{
- const kind=activePostMedia==="image"?"Image":"Video",field=kind==="Image"?imageUrl:videoUrl,url=safeUrl(field.value.trim());
- if(!url)return alert("Enter a valid HTTP(S) media URL.");
+function chooseMedia(kind){
+ if(!currentUser||!currentProfile)return alert("Sign in first.");
  if(postAttachments.length>=8)return alert("Maximum eight attachments.");
- postAttachments.push({kind,url});field.value="";mediaChips(postChip,postAttachments);field.focus();
-};
+ const uid=currentUser.uid;
+ openMediaPicker(kind,m=>{if(currentUser?.uid!==uid)return;if(postAttachments.length>=8)return alert("Maximum eight attachments.");postAttachments.push(m);mediaChips(postChip,postAttachments);});
+}
+$("postImageChoice").onclick=()=>chooseMedia("Image");$("postVideoChoice").onclick=()=>chooseMedia("Video");
+installMediaViewer();
 postButton.addEventListener("click",async()=>{
  const text=mediaPack(postText.value,postAttachments);
  if(!text)return alert("Add text, an image, or a video.");
- if(text.length>2000)return alert("Post exceeds 2,000 characters including attachments.");
+ if(text.length>2000)return alert("Post exceeds 2,000 characters including links and sketch instructions. Simplify the sketch or shorten the text.");
+ if(postAttachments.some(m=>isDeviceMedia(m.url))&&!confirm("Device-only media will not be visible to other users. Continue posting?"))return;
  postButton.disabled=true;postButton.textContent="POSTING…";
  try{
   await addDoc(collection(db,"posts"),{
@@ -737,7 +728,7 @@ postButton.addEventListener("click",async()=>{
    text,upvotes:0,featured:false,createdAt:serverTimestamp()
   });
   postText.value="";postAttachments.length=0;mediaChips(postChip,postAttachments);
-  imageUrl.value="";videoUrl.value="";if(activePostMedia)selectPostMedia(activePostMedia);
+  imageUrl.value="";videoUrl.value="";
  }catch(error){alert("Could not post: "+error.message)}
  finally{postButton.disabled=false;postButton.textContent="POST"}
 });
@@ -1060,7 +1051,8 @@ async function renderSavedPosts(){
   }
   card.innerHTML=`
     <div><span class="profile-link saved-profile-link" role="button" tabindex="0">${avatarMarkup(p.uid,p)}<span class="user">${escapeHtml(p.nickname)}</span><span class="username">@${escapeHtml(p.username)}</span></span></div>
-    <div class="post-text">${richText(p.text||"(Media post)")}</div>
+    <div class="post-text">${richText(postTextOnly(p.text||"")||"(Media post)")}</div>
+    ${postMediaHtml(p.text||"")}
     <div class="actions">
       <button class="small-btn view-saved" type="button">View Post</button>
       <button class="small-btn danger remove-saved" type="button">Remove</button>
