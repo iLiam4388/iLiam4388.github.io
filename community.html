@@ -101,6 +101,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 .media-choice{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}.media-choice button{display:inline-flex;align-items:center;gap:7px;padding:10px 15px;border:2px solid #77d6ff;border-radius:10px;background:#10426d;color:#fff;cursor:pointer;font:inherit}.media-choice button[aria-pressed="true"]{background:#087e94;border-color:#fff}.media-fields[hidden],.media-fields input[hidden]{display:none!important}.media-caption{font-weight:700;color:#a7eafe;margin-top:12px}</style>
 <link rel="stylesheet" href="nav-badges.css?v=1">
 <link rel="stylesheet" href="community-media.css?v=1">
+<style>.profile-link,.profile-summary,.public-profile-summary{flex-wrap:wrap;max-width:100%;box-sizing:border-box}.profile-summary .avatar,.public-profile-summary .avatar{flex-shrink:0}.profile-summary>div,.public-profile-summary>div{min-width:0;overflow-wrap:anywhere}.profile-link .lc-owner-tag,.profile-summary .lc-owner-tag,.public-profile-summary .lc-owner-tag{flex:none;align-self:center}.public-profile-summary .admin-badge{flex:none}</style>
 </head>
 <body>
 <h1 data-nav-badge-page="community" class="page-title">COMMUNITY</h1>
@@ -235,7 +236,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 <script type="module">
 import {installAdmin} from './community-admin.js?v=nav-badges-2';
 import {openMediaPicker,editSketch,encodeMeta,decodeMeta,isDeviceMedia,installMediaViewer} from './community-media.js?v=1';
-import {dotAvatar,styleIdentity,appearanceForProfile} from "./idot-render.js?v=6";
+import {dotAvatar,styleIdentity,appearanceForProfile} from "./idot-render.js?v=7";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import{getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,deleteUser}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import{getFirestore,doc,getDoc,addDoc,setDoc,deleteDoc,updateDoc,collection,query,where,orderBy,limit,onSnapshot,serverTimestamp,runTransaction,getDocs}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
@@ -340,7 +341,7 @@ function watchAvatar(uid){
    const latest=profile||{nickname:img.dataset.avatarName};
    img.dataset.avatarFallback=fallbackAvatar(latest);
    const src=avatarUrl(latest);if(img.getAttribute("src")!==src)img.src=src;
-   styleIdentity(img.closest(".profile-link,.profile-summary")||img.parentElement,latest.liamAppearance||{});
+   styleIdentity(img.closest(".profile-link,.profile-summary,.public-profile-summary")||img.parentElement,appearanceForProfile(latest));
   });
  },error=>console.warn("Could not refresh profile picture:",error.code));
  avatarListeners.set(uid,stop);
@@ -366,7 +367,7 @@ function openProfileModal(){
  profileSummary.innerHTML=`${avatarMarkup(currentUser.uid,currentProfile)}<div><strong>${escapeHtml(currentProfile.nickname)}</strong><div class="username">@${escapeHtml(currentProfile.username)}</div><div class="profile-stats"><span id="ownFollowers">Followers: …</span><span id="ownFollowing">Following: …</span></div></div>`;
  onSnapshot(collection(db,"profiles",currentUser.uid,"followers"),x=>{const e=$("ownFollowers");if(e)e.textContent=`Followers: ${x.size}`});
  onSnapshot(collection(db,"profiles",currentUser.uid,"following"),x=>{const e=$("ownFollowing");if(e)e.textContent=`Following: ${x.size}`});}
- styleIdentity(profileSummary,currentProfile?.liamAppearance||{});
+ styleIdentity(profileSummary,appearanceForProfile(currentProfile||{}));
  profileModal.classList.add("show");
 }
 
@@ -385,7 +386,7 @@ async function openPublicProfile(uid,fallback={}){
   const followingSnap=await getDocs(collection(db,"profiles",uid,"following"));
   publicProfileTitle.textContent=profile.nickname||"User Profile";
  publicProfileSummary.innerHTML=`${avatarMarkup(uid,profile)}<div><strong>${escapeHtml(profile.nickname||"Unknown user")}</strong><div class="username">@${escapeHtml(profile.username||"unknown")}</div><div class="profile-stats"><span>Followers: ${followersSnap.size}</span><span>Following: ${followingSnap.size}</span></div></div>`;
- styleIdentity(publicProfileSummary,profile.liamAppearance||{});
+ styleIdentity(publicProfileSummary,appearanceForProfile(profile));
  const badge=document.createElement('span');badge.className='admin-badge';badge.dataset.communityBadge=uid;publicProfileSummary.append(badge);adminControl.badges();
  if(profile.bio){const bio=document.createElement('p');bio.textContent=profile.bio;publicProfileSummary.append(bio);}
   if(uid===currentUser.uid){
@@ -747,7 +748,7 @@ function listenForPosts(){
   if(!chronological.length){postsElement.innerHTML='<div class="empty">No posts yet. Be the first!</div>';return}
   postsElement.innerHTML="";
   active.forEach(renderPost);
-  postsElement.querySelectorAll(".profile-link").forEach(el=>{const uid=el.querySelector("img[data-avatar-uid]")?.dataset.avatarUid;styleIdentity(el,avatarProfiles.get(uid)?.liamAppearance||{})});
+  postsElement.querySelectorAll(".profile-link").forEach(el=>{const uid=el.querySelector("img[data-avatar-uid]")?.dataset.avatarUid;styleIdentity(el,appearanceForProfile(avatarProfiles.get(uid)||(uid===currentUser?.uid?currentProfile:{})||{}))});
   legacy.forEach(renderPost);
  },error=>setStatus("Could not load posts: "+error.message,true));
 }
@@ -1057,7 +1058,7 @@ async function renderSavedPosts(){
       <button class="small-btn view-saved" type="button">View Post</button>
       <button class="small-btn danger remove-saved" type="button">Remove</button>
     </div>`;
-  const savedProfileLink=card.querySelector(".saved-profile-link");savedProfileLink.onclick=()=>openPublicProfile(p.uid,p);savedProfileLink.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openPublicProfile(p.uid,p)}};
+  const savedProfileLink=card.querySelector(".saved-profile-link");styleIdentity(savedProfileLink,appearanceForProfile(avatarProfiles.get(p.uid)||(p.uid===currentUser?.uid?currentProfile:{})||{}));savedProfileLink.onclick=()=>openPublicProfile(p.uid,p);savedProfileLink.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openPublicProfile(p.uid,p)}};
   card.querySelector(".view-saved").onclick=()=>{
    savedPostsModal.classList.remove("show");
    const target=document.querySelector(`[data-post-id="${CSS.escape(p.id)}"]`);
