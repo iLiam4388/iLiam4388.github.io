@@ -62,14 +62,21 @@ const SITE_VIDEO_STOCK=[
 function safeStockHttps(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
 async function openverseStock(q,page=1){
  if(!q.trim()||stockBlocked(q))return {items:[],nextPage:null,query:q};
- const p=new URLSearchParams({q:q.trim(),page_size:'20',page:String(page),mature:'false',unstable__include_sensitive_results:'false',license:'by,by-sa,cc0,pdm',filter_dead:'true'});
+ const p=new URLSearchParams({q:q.trim(),page_size:'20',page:String(page),unstable__include_sensitive_results:'false',license:'by,by-sa,cc0,pdm',filter_dead:'true'});
  const r=await fetch('https://api.openverse.org/v1/images/?'+p,{credentials:'omit',signal:AbortSignal.timeout(18000)});
- if(!r.ok)throw Error(r.status===429?'Online image search is busy. Try again later.':'Online image search is unavailable ('+r.status+'). This search was not blocked.');
+ if(!r.ok){
+  if(r.status===400){
+   const details=await r.json().catch(()=>null);
+   const fields=Array.isArray(details?.fields)?details.fields.filter(x=>typeof x==='string'&&/^[a-z_]+$/.test(x)).slice(0,6):[];
+   throw Error('Online image search rejected the request (400)'+(fields.length?' — '+fields.join(', '):'')+'. This search was not blocked.');
+  }
+  throw Error(r.status===429?'Online image search is busy. Try again later.':'Online image search is unavailable ('+r.status+'). This search was not blocked.');
+ }
  const data=await r.json();
  if(!Array.isArray(data.results))throw Error('Online image search returned an invalid response.');
  const licenses={by:'CC BY','by-sa':'CC BY-SA',cc0:'CC0',pdm:'Public Domain'};
  const items=data.results.flatMap(i=>{
-  if(i.mature!==false||!licenses[i.license]||stockBlocked([i.title,i.creator,...(Array.isArray(i.tags)?i.tags.map(t=>t?.name||''):[])].join(' ')))return [];
+  if(i.mature!==false||(Array.isArray(i.unstable__sensitivity)&&i.unstable__sensitivity.length>0)||!licenses[i.license]||stockBlocked([i.title,i.creator,...(Array.isArray(i.tags)?i.tags.map(t=>t?.name||''):[])].join(' ')))return [];
   const url=safeStockHttps(i.url),thumb=safeStockHttps(i.thumbnail),source=safeStockHttps(i.foreign_landing_url);
   if(!url||!thumb||!source||Number(i.filesize)>MAX||!/^https:\/\/api\.openverse\.org\/v1\/images\/[a-f0-9-]+\/thumb\/(?:\?.*)?$/i.test(thumb))return [];
   if(i.filetype&&!/^(jpg|jpeg|png|webp|gif|avif|bmp|heic|heif)$/i.test(i.filetype))return [];
