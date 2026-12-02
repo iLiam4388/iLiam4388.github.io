@@ -1,3 +1,4 @@
+import {captureCallMedia} from "./iliam-call-media.js?v=1";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,doc,collection,getDoc,getDocs,setDoc,addDoc,deleteDoc,updateDoc,onSnapshot,query,where,limit,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
@@ -330,7 +331,7 @@ if(launch){
  async function capture(type){
   if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==="undefined")
    throw Error("This browser does not support WebRTC.");
-  return navigator.mediaDevices.getUserMedia({audio:true,video:type==="video"?{facingMode:"user",width:{ideal:640},height:{ideal:480}}:false});
+  return captureCallMedia(type);
  }
  function addTile(s,uid,label,stream,local=false){
   const tile=document.createElement("div");tile.className="gc-tile";
