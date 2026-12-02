@@ -54,7 +54,7 @@ service cloud.firestore {
         && request.resource.data.nickname is string
         && request.resource.data.photoURL is string
         && request.resource.data.text is string
-        && request.resource.data.text.size() <= 2000
+        && request.resource.data.text.size() <= 24000
         && request.resource.data.upvotes is int
         && request.resource.data.upvotes == 0
         && request.resource.data.featured is bool

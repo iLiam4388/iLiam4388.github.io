@@ -100,7 +100,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 .post.legacy-post{box-shadow:0 0 12px #ff66ff66;background:linear-gradient(#704083,#34104f)}
 .media-choice{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}.media-choice button{display:inline-flex;align-items:center;gap:7px;padding:10px 15px;border:2px solid #77d6ff;border-radius:10px;background:#10426d;color:#fff;cursor:pointer;font:inherit}.media-choice button[aria-pressed="true"]{background:#087e94;border-color:#fff}.media-fields[hidden],.media-fields input[hidden]{display:none!important}.media-caption{font-weight:700;color:#a7eafe;margin-top:12px}</style>
 <link rel="stylesheet" href="nav-badges.css?v=1">
-<link rel="stylesheet" href="community-media.css?v=6">
+<link rel="stylesheet" href="community-media.css?v=7">
 <style>.profile-link,.profile-summary,.public-profile-summary{flex-wrap:wrap;max-width:100%;box-sizing:border-box}.profile-summary .avatar,.public-profile-summary .avatar{flex-shrink:0}.profile-summary>div,.public-profile-summary>div{min-width:0;overflow-wrap:anywhere}.profile-link .lc-owner-tag,.profile-summary .lc-owner-tag,.public-profile-summary .lc-owner-tag{flex:none;align-self:center}.public-profile-summary .admin-badge{flex:none}</style>
 </head>
 <body>
@@ -235,7 +235,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 
 <script type="module">
 import {installAdmin} from './community-admin.js?v=nav-badges-2';
-import {openMediaPicker,editSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,configureLeonLibrary,installMediaViewer} from './community-media.js?v=16';
+import {openMediaPicker,editSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,configureLeonLibrary,installMediaViewer} from './community-media.js?v=17';
 import {dotAvatar,styleIdentity,appearanceForProfile} from "./idot-render.js?v=7";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import{getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,deleteUser}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
@@ -467,7 +467,7 @@ function mediaPack(text,items){return [text.trim(),...items.flatMap((m,i)=>{cons
 function mediaChips(el,items){
  el.replaceChildren();items.forEach((m,i)=>{
   const chip=document.createElement("span");chip.className="iliam-attachment-chip";chip.append(document.createTextNode(m.kind+" "+(i+1)+(isDeviceMedia(m.url)?" · Device only":"")+" "));
-  const sketch=document.createElement("button");sketch.type="button";sketch.className="cm-sketch-btn";sketch.textContent=m.kind==="Video"?"Animated sketch":"Sketch";sketch.onclick=()=>editSketch(m,()=>mediaChips(el,items));chip.append(sketch);
+  const sketch=document.createElement("button");sketch.type="button";sketch.className="cm-sketch-btn";sketch.textContent=m.sketch?.length?"Edit sketch":m.kind==="Video"?"Draw animated sketch":"Draw sketch";sketch.onclick=()=>editSketch(m,()=>mediaChips(el,items));chip.append(sketch);
   const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Remove "+m.kind);
   remove.onclick=()=>{items.splice(i,1);mediaChips(el,items);};chip.append(remove);el.append(chip);
  });el.hidden=!items.length;
@@ -721,7 +721,8 @@ installMediaViewer();
 postButton.addEventListener("click",async()=>{
  const text=mediaPack(postText.value,postAttachments);
  if(!text)return alert("Add text, an image, or a video.");
- if(text.length>2000)return alert("Post exceeds 2,000 characters including links and sketch instructions. Simplify the sketch or shorten the text.");
+ if(postText.value.trim().length>2000)return alert("Post text exceeds 2,000 characters.");
+ if(text.length>24000)return alert("The combined media and sketch instructions are too large. Simplify one of the sketches or remove an attachment.");
  if(postAttachments.some(m=>isDeviceMedia(m.url))&&!confirm("Device-only media will not be visible to other users. Continue posting?"))return;
  postButton.disabled=true;postButton.textContent="POSTING…";
  try{
