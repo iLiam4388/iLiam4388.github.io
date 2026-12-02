@@ -1119,6 +1119,39 @@ service cloud.firestore {
       }
     }
 
+    // Leon Library: pending images are private; only real admins may publish.
+    function validLeonImage(data) {
+      return data.uid is string
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.image is bytes && data.image.size() >= 4 && data.image.size() <= 131072
+        && data.createdAt is timestamp;
+    }
+    match /leonLibraryPending/{imageId} {
+      allow get: if isAdmin() || isSelf(resource.data.uid);
+      allow list: if request.query.limit <= 12 && (isAdmin() || isSelf(resource.data.uid));
+      allow create: if hasProfile() && imageId.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.data.keys().hasOnly(['uid','title','image','createdAt'])
+        && request.resource.data.keys().hasAll(['uid','title','image','createdAt'])
+        && validLeonImage(request.resource.data)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() || isSelf(resource.data.uid);
+    }
+    match /leonLibrary/{imageId} {
+      allow get: if true;
+      allow list: if signedIn() && request.query.limit <= 12;
+      allow create: if isAdmin() && imageId.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.data.keys().hasOnly(['uid','title','image','createdAt','approvedAt'])
+        && request.resource.data.keys().hasAll(['uid','title','image','createdAt','approvedAt'])
+        && validLeonImage(request.resource.data)
+        && request.resource.data.approvedAt == request.time
+        && exists(/databases/$(database)/documents/leonLibraryPending/$(imageId))
+        && request.resource.data.diff(get(/databases/$(database)/documents/leonLibraryPending/$(imageId)).data).affectedKeys().hasOnly(['approvedAt']);
+      allow update: if false;
+      allow delete: if isAdmin() || isSelf(resource.data.uid);
+    }
+
     match /games/{gameId} {
       allow read: if true;
       allow create, update: if isAdmin() && validGame();

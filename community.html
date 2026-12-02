@@ -100,7 +100,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 .post.legacy-post{box-shadow:0 0 12px #ff66ff66;background:linear-gradient(#704083,#34104f)}
 .media-choice{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}.media-choice button{display:inline-flex;align-items:center;gap:7px;padding:10px 15px;border:2px solid #77d6ff;border-radius:10px;background:#10426d;color:#fff;cursor:pointer;font:inherit}.media-choice button[aria-pressed="true"]{background:#087e94;border-color:#fff}.media-fields[hidden],.media-fields input[hidden]{display:none!important}.media-caption{font-weight:700;color:#a7eafe;margin-top:12px}</style>
 <link rel="stylesheet" href="nav-badges.css?v=1">
-<link rel="stylesheet" href="community-media.css?v=3">
+<link rel="stylesheet" href="community-media.css?v=4">
 <style>.profile-link,.profile-summary,.public-profile-summary{flex-wrap:wrap;max-width:100%;box-sizing:border-box}.profile-summary .avatar,.public-profile-summary .avatar{flex-shrink:0}.profile-summary>div,.public-profile-summary>div{min-width:0;overflow-wrap:anywhere}.profile-link .lc-owner-tag,.profile-summary .lc-owner-tag,.public-profile-summary .lc-owner-tag{flex:none;align-self:center}.public-profile-summary .admin-badge{flex:none}</style>
 </head>
 <body>
@@ -235,7 +235,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 
 <script type="module">
 import {installAdmin} from './community-admin.js?v=nav-badges-2';
-import {openMediaPicker,editSketch,encodeMeta,decodeMeta,isDeviceMedia,installMediaViewer} from './community-media.js?v=12';
+import {openMediaPicker,editSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,configureLeonLibrary,installMediaViewer} from './community-media.js?v=13';
 import {dotAvatar,styleIdentity,appearanceForProfile} from "./idot-render.js?v=7";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import{getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,deleteUser}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
@@ -262,6 +262,7 @@ savedPostsList=$("savedPostsList"),closeSavedPostsButton=$("closeSavedPostsButto
 const usernameLockHint=$("usernameLockHint");
 
 let currentUser=null,currentProfile=null,isAdmin=false,stopPostsListener=null,followedUids=new Set(),authMode="login",accountCreationInProgress=false;
+configureLeonLibrary({db,getUser:()=>currentUser,getAdmin:()=>isAdmin});
 const postCache=new Map();
 const ACTIVE_POST_LIMIT=50, LEGACY_POST_LIMIT=200;
 let savedPostIds=new Set(),stopSavedPosts=null;
@@ -456,7 +457,7 @@ function mediaParse(raw){
  const items=[],meta=[];
  const withoutLegacy=String(raw||"").replace(/\[iLiam (?:Image|Video)\]\(https?:\/\/[^\s)]+\)/g,"");
  const text=withoutLegacy.replace(/⟦iLiam-media-meta:v1:(\d+):([A-Za-z0-9_-]+)⟧/g,(_,i,data)=>{if(Number(i)<8)meta[Number(i)]=decodeMeta(data);return "";}).replace(/⟦iLiam-media:v1:(Image|Video):([^⟧]+)⟧/g,(whole,kind,encoded)=>{
-  let url;try{url=decodeURIComponent(encoded);if(!isDeviceMedia(url)&&!safeUrl(url))return whole;}catch{return whole;}
+  let url;try{url=decodeURIComponent(encoded);if(!isDeviceMedia(url)&&!(kind==='Image'&&isLibraryMedia(url))&&!safeUrl(url))return whole;}catch{return whole;}
   items.push({kind,url});return "";
  });
  items.forEach((m,i)=>Object.assign(m,meta[i]||{}));
