@@ -6,12 +6,12 @@ export function configureLeonLibrary(options){ctx=options;}
 export const isLibraryMedia=u=>/^leon:[A-Za-z0-9]{20}$/.test(u);
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
-function session(){const user=ctx?.getUser();if(!ctx?.db||!user)throw Error('Sign in to use the Leon Library.');return {db:ctx.db,uid:user.uid};}
+function session(){const user=ctx?.getUser();if(!ctx?.db||!user)throw Error('Sign in to use the Liam Library.');return {db:ctx.db,uid:user.uid};}
 function blobOf(data){if(!data?.image||typeof data.image.toUint8Array!=='function')throw Error('Image unavailable.');const bytes=data.image.toUint8Array();if(bytes.length<4||bytes.length>MAX||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw Error('Invalid library image.');return new Blob([bytes],{type:'image/jpeg'});}
 export async function downloadLeonImage(url){
  if(!isLibraryMedia(url)||!ctx?.db)throw Error('Library image unavailable.');
  const snap=await getDocFromServer(doc(ctx.db,PUBLIC,url.slice(5)));
- if(!snap.exists())throw Error('This image is no longer available in the Leon Library.');
+ if(!snap.exists())throw Error('This image is no longer available in the Liam Library.');
  return {blob:blobOf(snap.data()),duration:0};
 }
 async function compress(file){
@@ -33,12 +33,12 @@ async function compress(file){
  }finally{URL.revokeObjectURL(url);}
 }
 export function openLeonLibrary(d,panel,add,isBlocked){
- panel.replaceChildren();const head=el('h3','Leon Library'),hint=el('p','Browse images shared by the community. Upload images you own or have permission to share. A moderator must approve each upload before other users can see it.'),tabs=el('div',undefined,'cm-tools'),content=el('div'),status=el('p');
+ panel.replaceChildren();const head=el('h3','Liam Library'),hint=el('p','Browse images shared by the community. Upload images you own or have permission to share. A moderator must approve each upload before other users can see it.'),tabs=el('div',undefined,'cm-tools'),content=el('div'),status=el('p');
  panel.append(head,hint,tabs,status,content);
  let rev=0,disposed=false;const urls=new Set();const active=()=>!disposed&&d.open&&content.isConnected;
  function clear(){for(const u of urls)URL.revokeObjectURL(u);urls.clear();content.replaceChildren();status.textContent='';return ++rev;}
  function preview(data,parent){const url=URL.createObjectURL(blobOf(data));urls.add(url);const img=el('img');img.alt='Library image';img.loading='lazy';img.decoding='async';img.src=url;const slot=el('div',undefined,'cm-stock-thumb');slot.append(img);parent.append(slot);}
- function fail(e,id){if(id===rev&&active())status.textContent=e.code==='permission-denied'?'Leon Library access is unavailable. The updated Firebase rules must be deployed.':(e.message||'Library request failed.');}
+ function fail(e,id){if(id===rev&&active())status.textContent=e.code==='permission-denied'?'Liam Library access is unavailable. The updated Firebase rules must be deployed.':(e.message||'Library request failed.');}
  function confirmRemove(){return confirm('Remove this image? Existing posts referencing it will no longer be able to download it.');}
  function browse(mode){
   const id=clear(),field=el('input'),grid=el('div',undefined,'cm-results'),more=button('Load more',load);let cursor=null,busy=false,done=false;
