@@ -1152,6 +1152,41 @@ service cloud.firestore {
       allow delete: if isAdmin() || isSelf(resource.data.uid);
     }
 
+    // Liam Library video clips use separate collections to keep image browsing small.
+    function validLiamVideo(data) {
+      return data.uid is string
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.video is bytes && data.video.size() >= 12 && data.video.size() <= 786432
+        && data.mime in ['video/mp4','video/webm']
+        && data.duration is number && data.duration > 0 && data.duration <= 60
+        && data.createdAt is timestamp;
+    }
+    match /leonLibraryVideosPending/{videoId} {
+      allow get: if isAdmin() || isSelf(resource.data.uid);
+      allow list: if request.query.limit <= 4 && (isAdmin() || isSelf(resource.data.uid));
+      allow create: if hasProfile() && videoId.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.data.keys().hasAll(['uid','title','video','mime','duration','createdAt'])
+        && request.resource.data.keys().hasOnly(['uid','title','video','mime','duration','createdAt'])
+        && validLiamVideo(request.resource.data)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() || isSelf(resource.data.uid);
+    }
+    match /leonLibraryVideos/{videoId} {
+      allow get: if true;
+      allow list: if signedIn() && request.query.limit <= 4;
+      allow create: if isAdmin() && videoId.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.data.keys().hasAll(['uid','title','video','mime','duration','createdAt','approvedAt'])
+        && request.resource.data.keys().hasOnly(['uid','title','video','mime','duration','createdAt','approvedAt'])
+        && validLiamVideo(request.resource.data)
+        && request.resource.data.approvedAt == request.time
+        && exists(/databases/$(database)/documents/leonLibraryVideosPending/$(videoId))
+        && request.resource.data.diff(get(/databases/$(database)/documents/leonLibraryVideosPending/$(videoId)).data).affectedKeys().hasOnly(['approvedAt']);
+      allow update: if false;
+      allow delete: if isAdmin() || isSelf(resource.data.uid);
+    }
+
     match /games/{gameId} {
       allow read: if true;
       allow create, update: if isAdmin() && validGame();

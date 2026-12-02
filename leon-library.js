@@ -1,18 +1,41 @@
 import {collection,doc,query,where,limit,startAfter,getDocsFromServer,getDocFromServer,addDoc,deleteDoc,runTransaction,serverTimestamp,Bytes} from 'https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js';
 
-const PUBLIC='leonLibrary',PENDING='leonLibraryPending',MAX=128*1024,PAGE=12;
+const IMAGE_PUBLIC='leonLibrary',IMAGE_PENDING='leonLibraryPending',VIDEO_PUBLIC='leonLibraryVideos',VIDEO_PENDING='leonLibraryVideosPending',MAX=128*1024,VIDEO_MAX=768*1024;
 let ctx;
 export function configureLeonLibrary(options){ctx=options;}
-export const isLibraryMedia=u=>/^leon:[A-Za-z0-9]{20}$/.test(u);
+export const isLibraryMedia=(u,kind)=>kind==='Video'?/^leon-video:[A-Za-z0-9]{20}$/.test(u):kind==='Image'?/^leon:[A-Za-z0-9]{20}$/.test(u):/^(?:leon|leon-video):[A-Za-z0-9]{20}$/.test(u);
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
 function session(){const user=ctx?.getUser();if(!ctx?.db||!user)throw Error('Sign in to use the Liam Library.');return {db:ctx.db,uid:user.uid};}
 function blobOf(data){if(!data?.image||typeof data.image.toUint8Array!=='function')throw Error('Image unavailable.');const bytes=data.image.toUint8Array();if(bytes.length<4||bytes.length>MAX||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw Error('Invalid library image.');return new Blob([bytes],{type:'image/jpeg'});}
-export async function downloadLeonImage(url){
- if(!isLibraryMedia(url)||!ctx?.db)throw Error('Library image unavailable.');
- const snap=await getDocFromServer(doc(ctx.db,PUBLIC,url.slice(5)));
- if(!snap.exists())throw Error('This image is no longer available in the Liam Library.');
- return {blob:blobOf(snap.data()),duration:0};
+function videoBlob(data){
+ if(!data?.video||typeof data.video.toUint8Array!=='function'||!['video/mp4','video/webm'].includes(data.mime)||typeof data.duration!=='number'||!Number.isFinite(data.duration)||data.duration<=0||data.duration>60)throw Error('Invalid library video.');
+ const bytes=data.video.toUint8Array();
+ if(bytes.length<12||bytes.length>VIDEO_MAX)throw Error('Invalid library video size.');
+ const webm=bytes[0]===26&&bytes[1]===69&&bytes[2]===223&&bytes[3]===163,mp4=bytes[4]===102&&bytes[5]===116&&bytes[6]===121&&bytes[7]===112;
+ if(data.mime==='video/webm'?!webm:!mp4)throw Error('Invalid video format.');
+ return new Blob([bytes],{type:data.mime});
+}
+async function videoDuration(blob){
+ const v=el('video'),u=URL.createObjectURL(blob);v.preload='metadata';
+ try{
+  await new Promise((ok,fail)=>{const timer=setTimeout(()=>fail(Error('Video could not be opened.')),15000);v.onloadedmetadata=()=>{clearTimeout(timer);ok();};v.onerror=()=>{clearTimeout(timer);fail(Error('Unsupported video.'));};v.src=u;});
+  if(!Number.isFinite(v.duration)||v.duration<=0||v.duration>60)throw Error('Videos must be 60 seconds or shorter.');
+  return v.duration;
+ }finally{v.removeAttribute('src');v.load();URL.revokeObjectURL(u);}
+}
+async function prepareVideo(file){
+ if(!file||!['video/mp4','video/webm'].includes(file.type)||file.size>VIDEO_MAX||file.size<12)throw Error('Choose an MP4 or WebM clip up to 768 KB.');
+ const video=Bytes.fromUint8Array(new Uint8Array(await file.arrayBuffer())),duration=await videoDuration(file),data={video,mime:file.type,duration};
+ videoBlob(data);return data;
+}
+export async function downloadLeonMedia(url,kind){
+ if(!isLibraryMedia(url,kind)||!ctx?.db)throw Error('Library media unavailable.');
+ const video=kind==='Video',id=url.slice(video?11:5);
+ const snap=await getDocFromServer(doc(ctx.db,video?VIDEO_PUBLIC:IMAGE_PUBLIC,id));
+ if(!snap.exists())throw Error('This media is no longer available in the Liam Library.');
+ const data=snap.data(),blob=video?videoBlob(data):blobOf(data);
+ return {blob,duration:video?await videoDuration(blob):0};
 }
 async function compress(file){
  if(!file||!/^image\/(jpeg|png|webp|gif|avif|bmp|heic|heif)$/i.test(file.type)||file.size>20*1024*1024)throw Error('Choose a supported image under 20 MB.');
@@ -32,17 +55,18 @@ async function compress(file){
   throw Error('This image could not be compressed enough.');
  }finally{URL.revokeObjectURL(url);}
 }
-export function openLeonLibrary(d,panel,add,isBlocked){
- panel.replaceChildren();const head=el('h3','Liam Library'),hint=el('p','Browse images shared by the community. Upload images you own or have permission to share. A moderator must approve each upload before other users can see it.'),tabs=el('div',undefined,'cm-tools'),content=el('div'),status=el('p');
+export function openLeonLibrary(d,panel,add,isBlocked,kind='Image'){
+ const video=kind==='Video',noun=video?'video':'image',plural=video?'videos':'images',PUBLIC=video?VIDEO_PUBLIC:IMAGE_PUBLIC,PENDING=video?VIDEO_PENDING:IMAGE_PENDING,PAGE=video?4:12;
+ panel.replaceChildren();const head=el('h3','Liam Library'),hint=el('p','Browse '+plural+' shared by the community. Upload media you own or have permission to share. A moderator must approve each upload before other users can see it.'),tabs=el('div',undefined,'cm-tools'),content=el('div'),status=el('p');
  panel.append(head,hint,tabs,status,content);
  let rev=0,disposed=false;const urls=new Set();const active=()=>!disposed&&d.open&&content.isConnected;
- function clear(){for(const u of urls)URL.revokeObjectURL(u);urls.clear();content.replaceChildren();status.textContent='';return ++rev;}
- function preview(data,parent){const url=URL.createObjectURL(blobOf(data));urls.add(url);const img=el('img');img.alt='Library image';img.loading='lazy';img.decoding='async';img.src=url;const slot=el('div',undefined,'cm-stock-thumb');slot.append(img);parent.append(slot);}
+ function clear(){for(const v of content.querySelectorAll('video')){v.pause();v.removeAttribute('src');v.load();}for(const u of urls)URL.revokeObjectURL(u);urls.clear();content.replaceChildren();status.textContent='';return ++rev;}
+ function preview(data,parent){const url=URL.createObjectURL(video?videoBlob(data):blobOf(data));urls.add(url);const media=el(video?'video':'img');if(video){media.controls=true;media.playsInline=true;media.preload='none';}else{media.alt='Library image';media.loading='lazy';media.decoding='async';}media.src=url;const slot=el('div',undefined,'cm-stock-thumb');slot.append(media);parent.append(slot);return media;}
  function fail(e,id){if(id===rev&&active())status.textContent=e.code==='permission-denied'?'Liam Library access is unavailable. The updated Firebase rules must be deployed.':(e.message||'Library request failed.');}
- function confirmRemove(){return confirm('Remove this image? Existing posts referencing it will no longer be able to download it.');}
+ function confirmRemove(){return confirm('Remove this '+noun+'? Existing posts referencing it will no longer be able to download it.');}
  function browse(mode){
   const id=clear(),field=el('input'),grid=el('div',undefined,'cm-results'),more=button('Load more',load);let cursor=null,busy=false,done=false;
-  field.placeholder='Filter loaded images by title';field.maxLength=80;
+  field.placeholder='Filter loaded '+plural+' by title';field.maxLength=80;
   const cards=[];field.oninput=()=>{const q=field.value.trim().toLowerCase(),blocked=isBlocked(q);for(const [card,title] of cards)card.hidden=blocked||!title.toLowerCase().includes(q);status.textContent=blocked?'This search is blocked by SafeSearch.':'';};
   if(mode==='public')content.append(field);
   content.append(grid,more);
@@ -59,14 +83,14 @@ export function openLeonLibrary(d,panel,add,isBlocked){
      if(mode==='public'){
       if(isBlocked(title))continue;
       try{preview(data,card);}catch{continue;}
-      card.append(el('strong',title),button('Use image',()=>add({kind:'Image',url:'leon:'+item.id})));
+      card.append(el('strong',title),button('Use '+noun,()=>add({kind,url:(video?'leon-video:':'leon:')+item.id})));
       if(ctx.getAdmin()||data.uid===uid)card.append(button('Remove',async()=>{if(!confirmRemove())return;try{await deleteDoc(item.ref);browse(mode);}catch(e){fail(e,id);}}));
      }else{
       card.append(el('strong',title),el('small',mode==='mine'?'Pending approval':'Unreviewed upload'));
       if(mode==='review'){
-       const reveal=button('View for moderation',()=>{try{preview(data,card);reveal.remove();approve.disabled=false;}catch(e){fail(e,id);}});
-       const approve=button('Approve',async()=>{if(!confirm('Confirm you reviewed this image and it is appropriate for the community.'))return;approve.disabled=true;try{
-        await runTransaction(db,async tx=>{const pending=await tx.get(item.ref);if(!pending.exists())throw Error('Submission no longer exists.');const value=pending.data();blobOf(value);if(isBlocked(value.title))throw Error('This title is blocked.');tx.set(doc(db,PUBLIC,item.id),{...value,approvedAt:serverTimestamp()});tx.delete(item.ref);});
+       const reveal=button('View for moderation',()=>{try{const media=preview(data,card);reveal.remove();if(video){media.addEventListener('ended',()=>{approve.disabled=false;},{once:true});status.textContent='Watch the entire video before approving.';}else approve.disabled=false;}catch(e){fail(e,id);}});
+       const approve=button('Approve',async()=>{if(!confirm('Confirm you reviewed this '+noun+' and it is appropriate for the community.'))return;approve.disabled=true;try{
+        await runTransaction(db,async tx=>{const pending=await tx.get(item.ref);if(!pending.exists())throw Error('Submission no longer exists.');const value=pending.data();if(video){videoBlob(value);}else blobOf(value);if(isBlocked(value.title))throw Error('This title is blocked.');tx.set(doc(db,PUBLIC,item.id),{...value,approvedAt:serverTimestamp()});tx.delete(item.ref);});
         browse(mode);
        }catch(e){approve.disabled=false;fail(e,id);}});approve.disabled=true;card.append(reveal,approve);
       }
@@ -74,24 +98,24 @@ export function openLeonLibrary(d,panel,add,isBlocked){
      }
      cards.push([card,title]);grid.append(card);
     }
-    if(snap.docs.length)cursor=snap.docs[snap.docs.length-1];done=snap.size<PAGE;more.hidden=done;status.textContent=cards.length?'':done?'No images yet.':'Load more to see additional images.';
+    if(snap.docs.length)cursor=snap.docs[snap.docs.length-1];done=snap.size<PAGE;more.hidden=done;status.textContent=cards.length?'':done?'No '+plural+' yet.':'Load more to see additional '+plural+'.';
    }catch(e){fail(e,id);}finally{busy=false;more.disabled=false;}
   }
   load();
  }
  function upload(){
-  const id=clear(),title=el('input'),file=el('input'),consent=el('input'),label=el('label'),send=button('Submit image',submit);
-  title.placeholder='Image title';title.maxLength=80;file.type='file';file.accept='image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp,image/heic,image/heif';consent.type='checkbox';
-  label.append(consent,document.createTextNode(' I have permission to share this image. It is appropriate and contains no private or identifying information.'));
-  content.append(el('p','Images are compressed to reduce database usage. Animated images become still images.'),title,file,label,send);
+  const id=clear(),title=el('input'),file=el('input'),consent=el('input'),label=el('label'),send=button('Submit '+noun,submit);
+  title.placeholder=video?'Video title':'Image title';title.maxLength=80;file.type='file';file.accept=video?'video/mp4,video/webm':'image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp,image/heic,image/heif';consent.type='checkbox';
+  label.append(consent,document.createTextNode(' I have permission to share this '+noun+'. It is appropriate and contains no private or identifying information.'));
+  content.append(el('p',video?'MP4 or WebM only, up to 768 KB and 60 seconds. Use a short compressed clip.':'Images are compressed to reduce database usage. Animated images become still images.'),title,file,label,send);
   async function submit(){
-   const name=title.value.trim();if(!name||isBlocked(name)){status.textContent='Enter an appropriate image title.';return;}if(!consent.checked||!file.files[0]){status.textContent='Choose an image and confirm sharing permission.';return;}
-   send.disabled=true;status.textContent='Compressing image…';
-   try{const {db,uid}=session(),image=await compress(file.files[0]);if(ctx.getUser()?.uid!==uid)throw Error('Please sign in again.');await addDoc(collection(db,PENDING),{uid,title:name,image,createdAt:serverTimestamp()});if(id===rev&&active()){browse('mine');status.textContent='Submitted for moderator approval.';}}
+   const name=title.value.trim();if(!name||isBlocked(name)){status.textContent='Enter an appropriate '+noun+' title.';return;}if(!consent.checked||!file.files[0]){status.textContent='Choose a '+noun+' and confirm sharing permission.';return;}
+   send.disabled=true;status.textContent=video?'Checking video…':'Compressing image…';
+   try{const {db,uid}=session(),media=video?await prepareVideo(file.files[0]):{image:await compress(file.files[0])};if(ctx.getUser()?.uid!==uid)throw Error('Please sign in again.');await addDoc(collection(db,PENDING),{uid,title:name,...media,createdAt:serverTimestamp()});if(id===rev&&active()){browse('mine');status.textContent='Submitted for moderator approval.';}}
    catch(e){fail(e,id);}finally{send.disabled=false;}
   }
  }
- tabs.append(button('Browse',()=>browse('public')),button('Upload image',upload),button('My pending uploads',()=>browse('mine')));
+ tabs.append(button('Browse',()=>browse('public')),button('Upload '+noun,upload),button('My pending uploads',()=>browse('mine')));
  if(ctx?.getAdmin())tabs.append(button('Moderation queue',()=>browse('review')));
  function dispose(){if(disposed)return;disposed=true;clear();observer.disconnect();d.removeEventListener('close',dispose);}
  const observer=new MutationObserver(()=>{if(!content.isConnected)dispose();});observer.observe(panel,{childList:true});d.addEventListener('close',dispose,{once:true});browse('public');
