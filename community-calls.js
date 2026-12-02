@@ -1,3 +1,4 @@
+import {captureCallMedia} from "./iliam-call-media.js?v=1";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,collection,doc,getDoc,getDocs,setDoc,addDoc,deleteDoc,updateDoc,query,where,limit,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
@@ -318,7 +319,7 @@ if(launch){
  async function capture(type){
   if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==="undefined")
    throw Error("This browser cannot make WebRTC calls.");
-  const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:type==="video"?{facingMode:"user",width:{ideal:640},height:{ideal:480}}:false});
+  const stream=await captureCallMedia(type);
   if(type==="video"&&!stream.getVideoTracks().length){stream.getTracks().forEach(t=>t.stop());throw Error("No camera video track was received. Check camera permission and try again.");}
   let pc;
   try{
@@ -384,7 +385,7 @@ if(launch){
   if(working||session||!chosen||!me||!profile)return;
   if(blockedIds.has(chosen.uid)){pickerStatus("Unblock this person before calling.");return;}
   working=true;const friend=chosen;
-  pickerStatus("Requesting microphone/camera permission…");
+  pickerStatus("Requesting "+(type==="video"?"camera and microphone":"microphone")+"…");
   let media;
   try{
    media=await capture(type);
@@ -430,7 +431,7 @@ if(launch){
   if(!incoming||working||session)return;
   working=true;$("call-accept").disabled=true;
   const invite=incoming;let media;
-  $("call-incoming-error").textContent="Requesting microphone/camera permission…";
+  $("call-incoming-error").textContent="Requesting "+(invite.type==="video"?"camera and microphone":"microphone")+"…";
   try{
    const ref=doc(db,"calls",invite.id),snap=await getDoc(ref);
    if(!snap.exists()||snap.data().status!=="ringing")throw Error("Call is no longer available.");
