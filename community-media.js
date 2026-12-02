@@ -62,7 +62,7 @@ const SITE_VIDEO_STOCK=[
 function safeStockHttps(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
 async function openverseStock(q){
  if(!q.trim()||stockBlocked(q))return [];
- const p=new URLSearchParams({q:q.trim(),page_size:'30',mature:'false',unstable__include_sensitive_results:'false',license:'by,by-sa,cc0,pdm',filter_dead:'true'});
+ const p=new URLSearchParams({q:q.trim(),page_size:'20',mature:'false',unstable__include_sensitive_results:'false',license:'by,by-sa,cc0,pdm',filter_dead:'true'});
  const r=await fetch('https://api.openverse.org/v1/images/?'+p,{credentials:'omit',signal:AbortSignal.timeout(18000)});
  if(!r.ok)throw Error(r.status===429?'Online image search is busy. Try again later.':'Online image search is unavailable ('+r.status+'). This search was not blocked.');
  const data=await r.json();
