@@ -100,7 +100,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 .post.legacy-post{box-shadow:0 0 12px #ff66ff66;background:linear-gradient(#704083,#34104f)}
 .media-choice{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}.media-choice button{display:inline-flex;align-items:center;gap:7px;padding:10px 15px;border:2px solid #77d6ff;border-radius:10px;background:#10426d;color:#fff;cursor:pointer;font:inherit}.media-choice button[aria-pressed="true"]{background:#087e94;border-color:#fff}.media-fields[hidden],.media-fields input[hidden]{display:none!important}.media-caption{font-weight:700;color:#a7eafe;margin-top:12px}</style>
 <link rel="stylesheet" href="nav-badges.css?v=1">
-<link rel="stylesheet" href="community-media.css?v=7">
+<link rel="stylesheet" href="community-media.css?v=8">
 <style>.profile-link,.profile-summary,.public-profile-summary{flex-wrap:wrap;max-width:100%;box-sizing:border-box}.profile-summary .avatar,.public-profile-summary .avatar{flex-shrink:0}.profile-summary>div,.public-profile-summary>div{min-width:0;overflow-wrap:anywhere}.profile-link .lc-owner-tag,.profile-summary .lc-owner-tag,.public-profile-summary .lc-owner-tag{flex:none;align-self:center}.public-profile-summary .admin-badge{flex:none}</style>
 </head>
 <body>
@@ -141,7 +141,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 <button class="tool-btn" type="button" id="linkButton">🔗 Link</button>
 </div>
 <textarea id="postText" maxlength="2000" placeholder="Write something. Use **bold**, *italic*, __underline__, or add links."></textarea>
-<div class="media-choice"><button id="postImageChoice" type="button" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m21 16-6-6L5 21"/></svg> Add Image</button><button id="postVideoChoice" type="button" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 8 6 4-6 4z"/></svg> Add Video</button></div><div class="media-fields" id="postMediaFields" hidden><input id="imageUrl" type="url" placeholder="Paste an image address" hidden><input id="videoUrl" type="url" placeholder="Paste a YouTube or direct video address" hidden><button id="postMediaAdd" type="button">Add</button></div><div id="postMediaChips" class="iliam-attachment-chips" hidden></div>
+<div class="media-choice"><button id="postImageChoice" type="button" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m21 16-6-6L5 21"/></svg> Add Image</button><button id="postVideoChoice" type="button" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 8 6 4-6 4z"/></svg> Add Video</button><button id="postSketchChoice" type="button"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5-12 12-6 1 1-6Z"/><path d="m14 5 5 5"/></svg> Create Sketch</button></div><div class="media-fields" id="postMediaFields" hidden><input id="imageUrl" type="url" placeholder="Paste an image address" hidden><input id="videoUrl" type="url" placeholder="Paste a YouTube or direct video address" hidden><button id="postMediaAdd" type="button">Add</button></div><div id="postMediaChips" class="iliam-attachment-chips" hidden></div>
 <button class="post-btn" id="postButton" type="button" disabled>POST</button>
 </section>
 
@@ -235,7 +235,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 
 <script type="module">
 import {installAdmin} from './community-admin.js?v=nav-badges-2';
-import {openMediaPicker,editSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,configureLeonLibrary,installMediaViewer} from './community-media.js?v=18';
+import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,configureLeonLibrary,installMediaViewer} from './community-media.js?v=19';
 import {dotAvatar,styleIdentity,appearanceForProfile} from "./idot-render.js?v=7";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import{getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,deleteUser}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
@@ -456,8 +456,8 @@ function mediaEncode(kind,url){return "⟦iLiam-media:v1:"+kind+":"+encodeURICom
 function mediaParse(raw){
  const items=[],meta=[];
  const withoutLegacy=String(raw||"").replace(/\[iLiam (?:Image|Video)\]\(https?:\/\/[^\s)]+\)/g,"");
- const text=withoutLegacy.replace(/⟦iLiam-media-meta:v1:(\d+):([A-Za-z0-9_-]+)⟧/g,(_,i,data)=>{if(Number(i)<8)meta[Number(i)]=decodeMeta(data);return "";}).replace(/⟦iLiam-media:v1:(Image|Video):([^⟧]+)⟧/g,(whole,kind,encoded)=>{
-  let url;try{url=decodeURIComponent(encoded);if(!isDeviceMedia(url)&&!isLibraryMedia(url,kind)&&!safeUrl(url))return whole;}catch{return whole;}
+ const text=withoutLegacy.replace(/⟦iLiam-media-meta:v1:(\d+):([A-Za-z0-9_-]+)⟧/g,(_,i,data)=>{if(Number(i)<8)meta[Number(i)]=decodeMeta(data);return "";}).replace(/⟦iLiam-media:v1:(Image|Video|Sketch):([^⟧]+)⟧/g,(whole,kind,encoded)=>{
+  let url;try{url=decodeURIComponent(encoded);if(kind==='Sketch'?url!=='blank':!isDeviceMedia(url)&&!isLibraryMedia(url,kind)&&!safeUrl(url))return whole;}catch{return whole;}
   items.push({kind,url});return "";
  });
  items.forEach((m,i)=>Object.assign(m,meta[i]||{}));
@@ -467,7 +467,7 @@ function mediaPack(text,items){return [text.trim(),...items.flatMap((m,i)=>{cons
 function mediaChips(el,items){
  el.replaceChildren();items.forEach((m,i)=>{
   const chip=document.createElement("span");chip.className="iliam-attachment-chip";chip.append(document.createTextNode(m.kind+" "+(i+1)+(isDeviceMedia(m.url)?" · Device only":"")+" "));
-  const sketch=document.createElement("button");sketch.type="button";sketch.className="cm-sketch-btn";sketch.textContent=m.sketch?.length?"Edit sketch":m.kind==="Video"?"Draw animated sketch":"Draw sketch";sketch.onclick=()=>editSketch(m,()=>mediaChips(el,items));chip.append(sketch);
+  if(m.kind==="Sketch"){const sketch=document.createElement("button");sketch.type="button";sketch.className="cm-sketch-btn";sketch.textContent="Edit sketch";sketch.onclick=()=>openSketch(updated=>{const index=items.indexOf(m);if(index>=0){items[index]=updated;mediaChips(el,items);}},m);chip.append(sketch);}
   const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Remove "+m.kind);
   remove.onclick=()=>{items.splice(i,1);mediaChips(el,items);};chip.append(remove);el.append(chip);
  });el.hidden=!items.length;
@@ -717,10 +717,11 @@ function chooseMedia(kind){
  openMediaPicker(kind,m=>{if(currentUser?.uid!==uid)return;if(postAttachments.length>=8)return alert("Maximum eight attachments.");postAttachments.push(m);mediaChips(postChip,postAttachments);});
 }
 $("postImageChoice").onclick=()=>chooseMedia("Image");$("postVideoChoice").onclick=()=>chooseMedia("Video");
+$("postSketchChoice").onclick=()=>{if(!currentUser||!currentProfile)return alert("Sign in first.");if(postAttachments.length>=8)return alert("Maximum eight attachments.");const uid=currentUser.uid;openSketch(m=>{if(currentUser?.uid!==uid||postAttachments.length>=8)return;postAttachments.push(m);mediaChips(postChip,postAttachments);});};
 installMediaViewer();
 postButton.addEventListener("click",async()=>{
  const text=mediaPack(postText.value,postAttachments);
- if(!text)return alert("Add text, an image, or a video.");
+ if(!text)return alert("Add text, an image, a video, or a sketch.");
  if(postText.value.trim().length>2000)return alert("Post text exceeds 2,000 characters.");
  if(text.length>24000)return alert("The combined media and sketch instructions are too large. Simplify one of the sketches or remove an attachment.");
  if(postAttachments.some(m=>isDeviceMedia(m.url))&&!confirm("Device-only media will not be visible to other users. Continue posting?"))return;
