@@ -1,6 +1,6 @@
-import {collection,doc,query,where,limit,startAfter,getDocsFromServer,getDocFromServer,addDoc,deleteDoc,runTransaction,serverTimestamp,Bytes} from 'https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js';
+import {collection,doc,query,where,limit,startAfter,getDocsFromServer,getDocFromServer,addDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Bytes} from 'https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js';
 
-const IMAGE_PUBLIC='leonLibrary',IMAGE_PENDING='leonLibraryPending',VIDEO_PUBLIC='leonLibraryVideos',VIDEO_PENDING='leonLibraryVideosPending',MAX=128*1024,VIDEO_MAX=768*1024;
+const IMAGE_PUBLIC='leonLibrary',IMAGE_PENDING='leonLibraryPending',VIDEO_PUBLIC='leonLibraryVideos',VIDEO_PENDING='leonLibraryVideosPending',MAX=128*1024,VIDEO_MAX=5*1024*1024,CHUNK_SIZE=768*1024,CHUNKS='leonLibraryVideoData';
 let ctx;
 export function configureLeonLibrary(options){ctx=options;}
 export const isLibraryMedia=(u,kind)=>kind==='Video'?/^leon-video:[A-Za-z0-9]{20}$/.test(u):kind==='Image'?/^leon:[A-Za-z0-9]{20}$/.test(u):/^(?:leon|leon-video):[A-Za-z0-9]{20}$/.test(u);
@@ -8,13 +8,40 @@ const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefine
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
 function session(){const user=ctx?.getUser();if(!ctx?.db||!user)throw Error('Sign in to use the Liam Library.');return {db:ctx.db,uid:user.uid};}
 function blobOf(data){if(!data?.image||typeof data.image.toUint8Array!=='function')throw Error('Image unavailable.');const bytes=data.image.toUint8Array();if(bytes.length<4||bytes.length>MAX||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw Error('Invalid library image.');return new Blob([bytes],{type:'image/jpeg'});}
-function videoBlob(data){
- if(!data?.video||typeof data.video.toUint8Array!=='function'||!['video/mp4','video/webm'].includes(data.mime)||typeof data.duration!=='number'||!Number.isFinite(data.duration)||data.duration<=0||data.duration>60)throw Error('Invalid library video.');
- const bytes=data.video.toUint8Array();
+function validVideoMeta(data){
+ if(!data||!['video/mp4','video/webm'].includes(data.mime)||typeof data.duration!=='number'||!Number.isFinite(data.duration)||data.duration<=0||data.duration>60)throw Error('Invalid library video.');
+}
+function checkedVideoBlob(bytes,data){
+ validVideoMeta(data);
  if(bytes.length<12||bytes.length>VIDEO_MAX)throw Error('Invalid library video size.');
  const webm=bytes[0]===26&&bytes[1]===69&&bytes[2]===223&&bytes[3]===163,mp4=bytes[4]===102&&bytes[5]===116&&bytes[6]===121&&bytes[7]===112;
  if(data.mime==='video/webm'?!webm:!mp4)throw Error('Invalid video format.');
  return new Blob([bytes],{type:data.mime});
+}
+function chunkRef(db,id,index){return doc(db,CHUNKS,id,'chunks',String(index));}
+async function videoBlob(data,db,id){
+ validVideoMeta(data);
+ if(data.video&&typeof data.video.toUint8Array==='function')return checkedVideoBlob(data.video.toUint8Array(),data);
+ if(!Number.isInteger(data.size)||data.size<12||data.size>VIDEO_MAX||data.chunkCount!==Math.ceil(data.size/CHUNK_SIZE))throw Error('Invalid library video size.');
+ const parts=await Promise.all(Array.from({length:data.chunkCount},(_,i)=>getDocFromServer(chunkRef(db,id,i))));
+ const bytes=new Uint8Array(data.size);let offset=0;
+ for(const snap of parts){
+  const part=snap.data()?.bytes?.toUint8Array?.();
+  if(!snap.exists()||!part||part.length!==Math.min(CHUNK_SIZE,data.size-offset))throw Error('A video segment is unavailable.');
+  bytes.set(part,offset);offset+=part.length;
+ }
+ if(offset!==data.size)throw Error('Incomplete video.');
+ return checkedVideoBlob(bytes,data);
+}
+async function submitVideo(db,uid,title,prepared){
+ const {bytes,mime,duration}=prepared,ref=doc(collection(db,VIDEO_PENDING)),size=bytes.length,chunkCount=Math.ceil(size/CHUNK_SIZE),batch=writeBatch(db);
+ batch.set(ref,{uid,title,mime,duration,size,chunkCount,createdAt:serverTimestamp()});
+ for(let i=0;i<chunkCount;i++)batch.set(chunkRef(db,ref.id,i),{bytes:Bytes.fromUint8Array(bytes.slice(i*CHUNK_SIZE,(i+1)*CHUNK_SIZE))});
+ await batch.commit();
+}
+async function removeMedia(db,ref,data,video){
+ if(!video||!Number.isInteger(data.chunkCount)){await deleteDoc(ref);return;}
+ const batch=writeBatch(db);batch.delete(ref);for(let i=0;i<data.chunkCount;i++)batch.delete(chunkRef(db,ref.id,i));await batch.commit();
 }
 async function videoDuration(blob){
  const v=el('video'),u=URL.createObjectURL(blob);v.preload='metadata';
@@ -25,16 +52,16 @@ async function videoDuration(blob){
  }finally{v.removeAttribute('src');v.load();URL.revokeObjectURL(u);}
 }
 async function prepareVideo(file){
- if(!file||!['video/mp4','video/webm'].includes(file.type)||file.size>VIDEO_MAX||file.size<12)throw Error('Choose an MP4 or WebM clip up to 768 KB.');
- const video=Bytes.fromUint8Array(new Uint8Array(await file.arrayBuffer())),duration=await videoDuration(file),data={video,mime:file.type,duration};
- videoBlob(data);return data;
+ if(!file||!['video/mp4','video/webm'].includes(file.type)||file.size>VIDEO_MAX||file.size<12)throw Error('Choose an MP4 or WebM clip up to 5 MB.');
+ const bytes=new Uint8Array(await file.arrayBuffer()),duration=await videoDuration(file),data={mime:file.type,duration};
+ checkedVideoBlob(bytes,data);return {...data,bytes};
 }
 export async function downloadLeonMedia(url,kind){
  if(!isLibraryMedia(url,kind)||!ctx?.db)throw Error('Library media unavailable.');
  const video=kind==='Video',id=url.slice(video?11:5);
  const snap=await getDocFromServer(doc(ctx.db,video?VIDEO_PUBLIC:IMAGE_PUBLIC,id));
  if(!snap.exists())throw Error('This media is no longer available in the Liam Library.');
- const data=snap.data(),blob=video?videoBlob(data):blobOf(data);
+ const data=snap.data(),blob=video?await videoBlob(data,ctx.db,id):blobOf(data);
  return {blob,duration:video?await videoDuration(blob):0};
 }
 async function compress(file){
@@ -61,7 +88,7 @@ export function openLeonLibrary(d,panel,add,isBlocked,kind='Image'){
  panel.append(head,hint,tabs,status,content);
  let rev=0,disposed=false;const urls=new Set();const active=()=>!disposed&&d.open&&content.isConnected;
  function clear(){for(const v of content.querySelectorAll('video')){v.pause();v.removeAttribute('src');v.load();}for(const u of urls)URL.revokeObjectURL(u);urls.clear();content.replaceChildren();status.textContent='';return ++rev;}
- function preview(data,parent){const url=URL.createObjectURL(video?videoBlob(data):blobOf(data));urls.add(url);const media=el(video?'video':'img');if(video){media.controls=true;media.playsInline=true;media.preload='none';}else{media.alt='Library image';media.loading='lazy';media.decoding='async';}media.src=url;const slot=el('div',undefined,'cm-stock-thumb');slot.append(media);parent.append(slot);return media;}
+ function preview(data,parent,loadedBlob){const url=URL.createObjectURL(video?loadedBlob:blobOf(data));urls.add(url);const media=el(video?'video':'img');if(video){media.controls=true;media.playsInline=true;media.preload='none';}else{media.alt='Library image';media.loading='lazy';media.decoding='async';}media.src=url;const slot=el('div',undefined,'cm-stock-thumb');slot.append(media);parent.append(slot);return media;}
  function fail(e,id){if(id===rev&&active())status.textContent=e.code==='permission-denied'?'Liam Library access is unavailable. The updated Firebase rules must be deployed.':(e.message||'Library request failed.');}
  function confirmRemove(){return confirm('Remove this '+noun+'? Existing posts referencing it will no longer be able to download it.');}
  function browse(mode){
@@ -82,19 +109,19 @@ export function openLeonLibrary(d,panel,add,isBlocked,kind='Image'){
      const data=item.data(),title=String(data.title||'Untitled').slice(0,80),card=el('div',undefined,'cm-leon-card');
      if(mode==='public'){
       if(isBlocked(title))continue;
-      try{preview(data,card);}catch{continue;}
+      if(video){const show=button('Load preview',async()=>{show.disabled=true;try{const blob=await videoBlob(data,db,item.id);if(id!==rev||!active())return;preview(data,card,blob);show.remove();}catch(e){show.disabled=false;fail(e,id);}});card.append(show);}else{try{preview(data,card);}catch{continue;}}
       card.append(el('strong',title),button('Use '+noun,()=>add({kind,url:(video?'leon-video:':'leon:')+item.id})));
-      if(ctx.getAdmin()||data.uid===uid)card.append(button('Remove',async()=>{if(!confirmRemove())return;try{await deleteDoc(item.ref);browse(mode);}catch(e){fail(e,id);}}));
+      if(ctx.getAdmin()||data.uid===uid)card.append(button('Remove',async()=>{if(!confirmRemove())return;try{await removeMedia(db,item.ref,data,video);browse(mode);}catch(e){fail(e,id);}}));
      }else{
       card.append(el('strong',title),el('small',mode==='mine'?'Pending approval':'Unreviewed upload'));
       if(mode==='review'){
-       const reveal=button('View for moderation',()=>{try{const media=preview(data,card);reveal.remove();if(video){media.addEventListener('ended',()=>{approve.disabled=false;},{once:true});status.textContent='Watch the entire video before approving.';}else approve.disabled=false;}catch(e){fail(e,id);}});
+       const reveal=button('View for moderation',async()=>{reveal.disabled=true;try{const blob=video?await videoBlob(data,db,item.id):null;if(id!==rev||!active())return;if(video)await videoDuration(blob);if(id!==rev||!active())return;const media=preview(data,card,blob);reveal.remove();if(video){media.addEventListener('ended',()=>{approve.disabled=false;},{once:true});status.textContent='Watch the entire video before approving.';}else approve.disabled=false;}catch(e){reveal.disabled=false;fail(e,id);}});
        const approve=button('Approve',async()=>{if(!confirm('Confirm you reviewed this '+noun+' and it is appropriate for the community.'))return;approve.disabled=true;try{
-        await runTransaction(db,async tx=>{const pending=await tx.get(item.ref);if(!pending.exists())throw Error('Submission no longer exists.');const value=pending.data();if(video){videoBlob(value);}else blobOf(value);if(isBlocked(value.title))throw Error('This title is blocked.');tx.set(doc(db,PUBLIC,item.id),{...value,approvedAt:serverTimestamp()});tx.delete(item.ref);});
+        await runTransaction(db,async tx=>{const pending=await tx.get(item.ref);if(!pending.exists())throw Error('Submission no longer exists.');const value=pending.data();if(video){validVideoMeta(value);}else blobOf(value);if(isBlocked(value.title))throw Error('This title is blocked.');tx.set(doc(db,PUBLIC,item.id),{...value,approvedAt:serverTimestamp()});tx.delete(item.ref);});
         browse(mode);
        }catch(e){approve.disabled=false;fail(e,id);}});approve.disabled=true;card.append(reveal,approve);
       }
-      card.append(button(mode==='review'?'Reject':'Withdraw',async()=>{if(!confirm('Remove this pending upload?'))return;try{await deleteDoc(item.ref);browse(mode);}catch(e){fail(e,id);}}));
+      card.append(button(mode==='review'?'Reject':'Withdraw',async()=>{if(!confirm('Remove this pending upload?'))return;try{await removeMedia(db,item.ref,data,video);browse(mode);}catch(e){fail(e,id);}}));
      }
      cards.push([card,title]);grid.append(card);
     }
@@ -107,11 +134,11 @@ export function openLeonLibrary(d,panel,add,isBlocked,kind='Image'){
   const id=clear(),title=el('input'),file=el('input'),consent=el('input'),label=el('label'),send=button('Submit '+noun,submit);
   title.placeholder=video?'Video title':'Image title';title.maxLength=80;file.type='file';file.accept=video?'video/mp4,video/webm':'image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp,image/heic,image/heif';consent.type='checkbox';
   label.append(consent,document.createTextNode(' I have permission to share this '+noun+'. It is appropriate and contains no private or identifying information.'));
-  content.append(el('p',video?'MP4 or WebM only, up to 768 KB and 60 seconds. Use a short compressed clip.':'Images are compressed to reduce database usage. Animated images become still images.'),title,file,label,send);
+  content.append(el('p',video?'MP4 or WebM, up to 5 MB and 60 seconds. Larger clips are loaded only when opened.':'Images are compressed to reduce database usage. Animated images become still images.'),title,file,label,send);
   async function submit(){
    const name=title.value.trim();if(!name||isBlocked(name)){status.textContent='Enter an appropriate '+noun+' title.';return;}if(!consent.checked||!file.files[0]){status.textContent='Choose a '+noun+' and confirm sharing permission.';return;}
    send.disabled=true;status.textContent=video?'Checking video…':'Compressing image…';
-   try{const {db,uid}=session(),media=video?await prepareVideo(file.files[0]):{image:await compress(file.files[0])};if(ctx.getUser()?.uid!==uid)throw Error('Please sign in again.');await addDoc(collection(db,PENDING),{uid,title:name,...media,createdAt:serverTimestamp()});if(id===rev&&active()){browse('mine');status.textContent='Submitted for moderator approval.';}}
+   try{const {db,uid}=session(),media=video?await prepareVideo(file.files[0]):{image:await compress(file.files[0])};if(ctx.getUser()?.uid!==uid)throw Error('Please sign in again.');status.textContent='Uploading…';if(video)await submitVideo(db,uid,name,media);else await addDoc(collection(db,PENDING),{uid,title:name,...media,createdAt:serverTimestamp()});if(id===rev&&active()){browse('mine');status.textContent='Submitted for moderator approval.';}}
    catch(e){fail(e,id);}finally{send.disabled=false;}
   }
  }

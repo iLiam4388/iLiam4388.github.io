@@ -1,5 +1,5 @@
-import {openLeonLibrary,isLibraryMedia,downloadLeonMedia} from './leon-library.js?v=3';
-export {isLibraryMedia,configureLeonLibrary} from './leon-library.js?v=3';
+import {openLeonLibrary,isLibraryMedia,downloadLeonMedia} from './leon-library.js?v=4';
+export {isLibraryMedia,configureLeonLibrary} from './leon-library.js?v=4';
 // Explicitly downloaded media, local uploads, and timed vector sketches.
 const MAX=20*1024*1024, colors=['#ff4545','#ffdb43','#54e28a','#49baff','#ffffff','#111111'];
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
