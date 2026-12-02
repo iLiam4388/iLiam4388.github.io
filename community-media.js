@@ -60,25 +60,27 @@ const SITE_VIDEO_STOCK=[
  ['videos/jelly.mp4','Jelly','animation 3d jelly funny simulation']
 ];
 function safeStockHttps(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
-async function openverseStock(q){
- if(!q.trim()||stockBlocked(q))return [];
- const p=new URLSearchParams({q:q.trim(),page_size:'20',mature:'false',unstable__include_sensitive_results:'false',license:'by,by-sa,cc0,pdm',filter_dead:'true'});
+async function openverseStock(q,page=1){
+ if(!q.trim()||stockBlocked(q))return {items:[],nextPage:null,query:q};
+ const p=new URLSearchParams({q:q.trim(),page_size:'20',page:String(page),mature:'false',unstable__include_sensitive_results:'false',license:'by,by-sa,cc0,pdm',filter_dead:'true'});
  const r=await fetch('https://api.openverse.org/v1/images/?'+p,{credentials:'omit',signal:AbortSignal.timeout(18000)});
  if(!r.ok)throw Error(r.status===429?'Online image search is busy. Try again later.':'Online image search is unavailable ('+r.status+'). This search was not blocked.');
  const data=await r.json();
  if(!Array.isArray(data.results))throw Error('Online image search returned an invalid response.');
  const licenses={by:'CC BY','by-sa':'CC BY-SA',cc0:'CC0',pdm:'Public Domain'};
- return (Array.isArray(data.results)?data.results:[]).flatMap(i=>{
+ const items=data.results.flatMap(i=>{
   if(i.mature!==false||!licenses[i.license]||stockBlocked([i.title,i.creator,...(Array.isArray(i.tags)?i.tags.map(t=>t?.name||''):[])].join(' ')))return [];
   const url=safeStockHttps(i.url),thumb=safeStockHttps(i.thumbnail),source=safeStockHttps(i.foreign_landing_url);
   if(!url||!thumb||!source||Number(i.filesize)>MAX||!/^https:\/\/api\.openverse\.org\/v1\/images\/[a-f0-9-]+\/thumb\/(?:\?.*)?$/i.test(thumb))return [];
   if(i.filetype&&!/^(jpg|jpeg|png|webp|gif|avif|bmp|heic|heif)$/i.test(i.filetype))return [];
   return [{kind:'Image',url,thumb,title:String(i.title||'Stock image').slice(0,160),credit:[String(i.creator||'Unknown creator').slice(0,100),licenses[i.license]+(i.license_version?' '+i.license_version:''),source]}];
  });
+ const total=Number(data.page_count),nextPage=Number.isInteger(total)&&page<Math.min(total,20)?page+1:null;
+ return {items,nextPage,query:q};
 }
 async function searchOnlineVariants(q){
  const first=await openverseStock(q);
- if(first.length)return first;
+ if(first.items.length||first.nextPage)return first;
  const normalized=normalizedStock(q).replace(/[^a-z0-9]+/g,' ').trim();
  const alt=/^(?:(?:six|6) ?(?:seven|7)|sixty seven)(?: meme)?$/.test(normalized)?'67 meme':null;
  if(!alt||alt===normalized||stockBlocked(alt))return first;
@@ -88,8 +90,8 @@ async function searchStock(kind,q){
  if(stockBlocked(q))throw Error('This search is blocked by SafeSearch.');
  // Original artwork files are retained only for previously shared posts, not stock search.
  const local=kind==='Image'?[]:SITE_VIDEO_STOCK.filter(([path,title,tags])=>stockMatches(q,title+' '+tags)).map(([path,title])=>({kind,url:new URL('./'+path,import.meta.url).href,title,credit:['iLiam','Site gallery',new URL('./videos.html',import.meta.url).href]}));
- const online=kind==='Image'&&q.trim()?searchOnlineVariants(q).then(items=>({items})).catch(error=>({items:[],error})):Promise.resolve({items:[]});
- const combine=async(remote=[])=>{const {items:ext,error}=await online;const seen=new Set();const items=[...ext,...local,...remote].filter(m=>!seen.has(m.url)&&seen.add(m.url)).slice(0,45);if(!items.length&&error)throw error;return items;};
+ const online=kind==='Image'&&q.trim()?searchOnlineVariants(q).catch(error=>({items:[],nextPage:null,query:q,error})):Promise.resolve({items:[],nextPage:null,query:q});
+ const combine=async(remote=[])=>{const {items:ext,error,nextPage,query}=await online;const seen=new Set();const items=[...ext,...local,...remote].filter(m=>!seen.has(m.url)&&seen.add(m.url));if(!items.length&&error)throw error;return {items,nextPage,query};};
  const entries=(SAFE_STOCK[kind]||[]).filter(([name,,tags])=>stockMatches(q,name+' '+tags));
  if(!entries.length)return combine();
  const approved=new Map(entries.map(e=>['File:'+e[0],e]));
@@ -154,8 +156,81 @@ function stage(n,kind,strokes){
 }
 function dialog(title){const d=el('dialog',undefined,'cm-dialog'),body=el('div');d.append(el('h2',title),body,btn('Close',()=>d.close()));document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();return {d,body,close:()=>d.close()};}
 async function checkVideo(m){const n=node('Video');try{await load(n,m.url,'Video');if(!Number.isFinite(n.duration)||n.duration<=0||n.duration>60)throw Error('Videos must be 60 seconds or shorter.');}finally{n.removeAttribute('src');n.load();}}
+function openStockPanel(kind,d,panel,add){
+ panel.replaceChildren();
+ const field=el('input'),results=el('div',undefined,'cm-results'),status=el('p'),tail=el('div',undefined,'cm-stock-tail'),more=btn('Load more',()=>loadNext(true));
+ field.placeholder='Search memes, animals, gaming, nature…';field.maxLength=100;
+ more.hidden=true;tail.append(more);
+ let rev=0,nextPage=null,query='',busy=false,emptyPages=0,disposed=false;
+ const seen=new Set(),thumbs=new Map();
+ const active=()=>!disposed&&d.open&&results.isConnected;
+ const message=e=>e.name==='TimeoutError'||e.name==='AbortError'||e instanceof TypeError?'Online stock search could not connect. Your search was not blocked.':e.message;
+ function showThumb(slot,visible){
+  const url=thumbs.get(slot);if(!url)return;
+  const old=slot.querySelector('img');
+  if(!visible){if(old){old.removeAttribute('src');old.remove();}return;}
+  if(old)return;
+  const img=el('img');img.alt='';img.decoding='async';img.loading='lazy';img.referrerPolicy='no-referrer';img.src=url;slot.append(img);
+ }
+ const thumbObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(es=>{if(active())for(const e of es)showThumb(e.target,e.isIntersecting);},{root:d,rootMargin:'180px 0px',threshold:0}):null;
+ const pageObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting))loadNext(false);},{root:d,rootMargin:'120px 0px',threshold:0}):null;
+ function updateMore(){
+  more.hidden=nextPage===null;more.disabled=busy;
+  if(nextPage!==null&&!busy){more.textContent=emptyPages>=2?'Load more':'Load more';}
+ }
+ function addItems(items){
+  let added=0;
+  for(const m of items){
+   if(seen.has(m.url))continue;seen.add(m.url);added++;
+   const b=btn('',async()=>{b.disabled=true;try{if(kind==='Video')await checkVideo(m);add({kind,url:m.url,credit:m.credit});}catch(e){status.textContent=e.message;}finally{b.disabled=false;}});
+   if(m.thumb){const slot=el('div',undefined,'cm-stock-thumb');thumbs.set(slot,m.thumb);b.append(slot);if(thumbObserver)thumbObserver.observe(slot);else showThumb(slot,true);}
+   b.append(el('span',m.title),el('small',m.credit[1]));results.append(b);
+  }
+  return added;
+ }
+ function clearResults(){
+  thumbObserver?.disconnect();pageObserver?.disconnect();thumbs.clear();seen.clear();results.replaceChildren();nextPage=null;query='';busy=false;emptyPages=0;updateMore();
+ }
+ function watchMore(){
+  pageObserver?.disconnect();updateMore();
+  if(nextPage!==null&&!busy&&emptyPages<2&&active())pageObserver?.observe(tail);
+ }
+ async function loadNext(manual){
+  if(!active()||busy||nextPage===null||(!manual&&emptyPages>=2))return;
+  const id=rev,p=nextPage,q=query;busy=true;pageObserver?.disconnect();updateMore();more.textContent='Loading…';
+  try{
+   const data=await openverseStock(q,p);
+   if(id!==rev||!active())return;
+   const added=addItems(data.items);nextPage=data.nextPage;emptyPages=added?0:emptyPages+1;
+   if(!seen.size&&nextPage===null)status.textContent='No matching media found. Your search was not blocked.';
+   else status.textContent=seen.size+' results'+(nextPage===null?' · End of available results':'');
+   busy=false;watchMore();
+  }catch(e){
+   if(id!==rev||!active())return;
+   busy=false;emptyPages=2;updateMore();more.textContent='Retry loading more';status.textContent=message(e);
+  }
+ }
+ async function search(){
+  const q=field.value.trim(),id=++rev;clearResults();
+  if(stockBlocked(q)){status.textContent='This search is blocked by SafeSearch.';return;}
+  status.textContent='Searching…';busy=true;
+  try{
+   const data=await searchStock(kind,q);
+   if(id!==rev||!active())return;
+   addItems(data.items);nextPage=data.nextPage;query=data.query;emptyPages=0;busy=false;
+   status.textContent=seen.size?seen.size+' results':nextPage!==null?'Looking for more matching results…':'No matching media found. Your search was not blocked. Try another search.';
+   watchMore();
+  }catch(e){if(id===rev&&active()){busy=false;status.textContent=message(e);updateMore();}}
+ }
+ field.oninput=()=>{++rev;clearResults();status.textContent=stockBlocked(field.value)?'This search is blocked by SafeSearch.':'Press Search to find safe media.';};
+ field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search();}};
+ function dispose(){if(disposed)return;disposed=true;++rev;clearResults();removal.disconnect();d.removeEventListener('close',dispose);}
+ const removal=new MutationObserver(()=>{if(!results.isConnected)dispose();});
+ panel.append(field,btn('Search',search),el('p','SafeSearch is on. Search online images, memes and stock media; video results currently use the approved collection.'),status,results,tail);
+ removal.observe(panel,{childList:true});d.addEventListener('close',dispose,{once:true});field.focus();search();
+}
 export function openMediaPicker(kind,onAdd){const {d,body,close}=dialog('Add '+kind),choices=el('div',undefined,'cm-tools'),panel=el('div');body.append(choices,panel);const add=m=>{if(d.open){onAdd(m);close();}};function file(camera){const input=el('input');input.type='file';input.accept=kind==='Image'?'image/*':'video/*';if(camera)input.setAttribute('capture','environment');input.onchange=async()=>{const f=input.files[0];if(!f)return;try{const duration=await inspect(f,kind),url='local:'+crypto.randomUUID();await put(url,{blob:f,duration});add({kind,url});}catch(e){alert(e.message);}};input.click();}
-choices.append(btn('Upload from device',()=>file(false)),btn(kind==='Image'?'Take photo':'Record video',()=>file(true)),btn('Upload from URL (OG method)',()=>{panel.replaceChildren();const field=el('input'),status=el('p');field.type='url';field.placeholder='https://…';panel.append(field,btn('Add link',async()=>{const url=http(field.value.trim());if(!url){status.textContent='Enter a valid HTTP(S) URL.';return;}try{if(kind==='Video'){status.textContent='Checking duration…';await checkVideo({url});}add({kind,url});}catch(e){status.textContent=e.message+' Use a direct video file URL.';}}),status);field.focus();}),btn('Browse stock '+(kind==='Image'?'images':'videos'),()=>{panel.replaceChildren();const field=el('input'),results=el('div',undefined,'cm-results'),status=el('p');field.placeholder='Search memes, animals, gaming, nature…';field.maxLength=100;let rev=0;const search=async()=>{const q=field.value.trim();const id=++rev;results.replaceChildren();if(stockBlocked(q)){status.textContent='This search is blocked by SafeSearch.';return;}status.textContent='Searching…';try{const list=await searchStock(kind,q);if(id!==rev||!d.open)return;status.textContent=list.length?'Select safe stock media.':'No matching media found. Your search was not blocked. Try another search.';for(const m of list){const b=btn('',async()=>{b.disabled=true;try{if(kind==='Video')await checkVideo(m);add({kind,url:m.url,credit:m.credit});}catch(e){status.textContent=e.message;}finally{b.disabled=false;}});if(m.thumb){const img=el('img');img.loading='lazy';img.alt='';img.src=m.thumb;b.append(img);}b.append(el('span',m.title),el('small',m.credit[1]));results.append(b);}}catch(e){if(id===rev)status.textContent=e.name==='TimeoutError'||e.name==='AbortError'||e instanceof TypeError?'Online stock search could not connect. Your search was not blocked.':e.message;}};field.oninput=()=>{++rev;results.replaceChildren();status.textContent=stockBlocked(field.value)?'This search is blocked by SafeSearch.':'Press Search to find safe media.';};field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search();}};panel.append(field,btn('Search',search),el('p','SafeSearch is on. Search online images, memes and stock media; video results currently use the approved collection.'),status,results);field.focus();search();}));body.append(el('p','Device uploads stay in this browser. Use a stock file or public direct URL to share with everyone. Video: max 60 seconds. Downloads: max 20 MB.'));}
+choices.append(btn('Upload from device',()=>file(false)),btn(kind==='Image'?'Take photo':'Record video',()=>file(true)),btn('Upload from URL (OG method)',()=>{panel.replaceChildren();const field=el('input'),status=el('p');field.type='url';field.placeholder='https://…';panel.append(field,btn('Add link',async()=>{const url=http(field.value.trim());if(!url){status.textContent='Enter a valid HTTP(S) URL.';return;}try{if(kind==='Video'){status.textContent='Checking duration…';await checkVideo({url});}add({kind,url});}catch(e){status.textContent=e.message+' Use a direct video file URL.';}}),status);field.focus();}),btn('Browse stock '+(kind==='Image'?'images':'videos'),()=>openStockPanel(kind,d,panel,add)));body.append(el('p','Device uploads stay in this browser. Use a stock file or public direct URL to share with everyone. Video: max 60 seconds. Downloads: max 20 MB.'));}
 export async function editSketch(m,onSave){const {d,body,close}=dialog(m.kind==='Image'?'Image Sketch':'Animated Sketch'),status=el('p','Opening media…');body.append(status);let url;d.addEventListener('close',()=>{if(url)URL.revokeObjectURL(url);},{once:true});try{const entry=await download(m);if(!d.open)return;url=URL.createObjectURL(entry.blob);const n=node(m.kind),strokes=structuredClone(valid(m.sketch||entry.sketch)),redo=[];await load(n,url,m.kind);if(!d.open)return;const {wrap,c,fit,draw}=stage(n,m.kind,strokes);body.replaceChildren(wrap);fit();c.classList.add('cm-draw');let color=colors[0],width=4,current=null,duration=2,started=0,pausedAtStart=false,limit=m.kind==='Video'?Math.floor(n.duration*10):600;const tools=el('div',undefined,'cm-tools');for(const v of colors){const b=btn('',()=>{color=v;tools.querySelectorAll('[data-color]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));});b.dataset.color=v;b.style.background=v;b.setAttribute('aria-label',v);b.setAttribute('aria-pressed',String(v===color));tools.append(b);}const size=el('input');size.type='range';size.min='1';size.max='12';size.value='4';size.setAttribute('aria-label','Brush size');size.oninput=()=>width=Number(size.value);tools.append(size,btn('Undo',()=>{if(strokes.length)redo.push(strokes.pop());draw();}),btn('Redo',()=>{if(redo.length)strokes.push(redo.pop());draw();}),btn('Clear',()=>{strokes.length=0;redo.length=0;draw();}));body.append(tools);if(m.kind==='Video'){const t=el('input');t.type='range';t.min='0';t.max=String(n.duration);t.step='.1';t.value='0';t.setAttribute('aria-label','Timeline');t.oninput=()=>{n.pause();n.currentTime=Number(t.value);};n.addEventListener('timeupdate',()=>t.value=String(n.currentTime));const length=el('input');length.type='number';length.min='.1';length.max='60';length.step='.1';length.value='2';length.oninput=()=>duration=Math.max(.1,Math.min(60,Number(length.value)||2));const label=el('label','Stroke duration (seconds) ');label.append(length);body.append(el('p','Draw while the video plays, or pause at a time and draw. Your actual pen movements replay in sync with the video. Use Preview replay to see them.'),t,label,btn('Play / pause',()=>n.paused?n.play().catch(()=>{}):n.pause()),btn('Preview replay',()=>{n.currentTime=0;n.play().catch(()=>{});}));}function point(e){const r=c.getBoundingClientRect();return [Math.round(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*999),Math.round(Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))*999)];}c.onpointerdown=e=>{
  if(current||strokes.length>=48)return;
  const video=m.kind==='Video',t=video?Math.min(limit,Math.floor(n.currentTime*10)):0;

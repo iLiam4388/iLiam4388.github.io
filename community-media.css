@@ -8,3 +8,5 @@
 @keyframes cm-fog-motion{from{filter:blur(25px);transform:scale(1.1) translate(-2%,1%)}to{filter:blur(12px);transform:scale(1.25) translate(3%,-2%)}}
 @keyframes cm-unblur{from{filter:blur(20px);opacity:.6}to{filter:blur(0);opacity:1}}
 @media(prefers-reduced-motion:reduce){.cm-downloading .cm-download-fog,.cm-stage.cm-reveal{animation:none}}
+
+.cm-stock-thumb{width:100%;height:85px;background:#10223b;border-radius:5px;overflow:hidden;display:grid;place-items:center}.cm-stock-thumb img{display:block;width:100%;height:85px;object-fit:contain}.cm-stock-tail{text-align:center;min-height:2px;margin:8px 0}.cm-stock-tail button[hidden]{display:none}
