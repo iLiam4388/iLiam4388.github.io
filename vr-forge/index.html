@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>iLiam | VR Forge</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#121925;color:#eef4ff;font:14px system-ui,sans-serif;overflow:hidden}canvas{display:block}#ui{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:18px;gap:10px}header,.tools,footer{pointer-events:auto;background:#111b2aee;border:1px solid #39485b;border-radius:16px;backdrop-filter:blur(10px);padding:12px 16px;width:max-content;max-width:100%;box-shadow:0 8px 32px #0004}header{display:flex;align-items:center;gap:18px;flex-wrap:wrap}h1{font-size:19px;margin:0}small{display:block;color:#9aacc4;margin-top:3px}button{background:#25354a;color:#eaf3ff;border:1px solid #41536b;border-radius:8px;padding:9px 12px;font:inherit;cursor:pointer;touch-action:manipulation}button:hover,button.active{background:#245b76;border-color:#64ddf5}button:disabled{opacity:.45;cursor:default}#enter{background:#d6f8ff;color:#102630;font-weight:700}.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}footer{line-height:1.45;color:#c3d3e5}#status{color:#8ee6f5;margin-top:4px}#fatal{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#142033;padding:24px;border-radius:16px;max-width:90%;display:none}body.xr #ui{display:none}
+@media(max-width:700px){#ui{padding:8px}header,.tools,footer{padding:8px}button{padding:7px 8px;font-size:12px}footer{font-size:11px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="ui"><header><div><h1>VR Forge <span style="color:#7ee5ee">/ iLiam</span></h1><small>Spatial modeling studio · experimental</small></div><button id="enter" disabled>Checking VR…</button></header>
+<div class="tools" id="tools"></div>
+<footer>VR: pinch to grab or select a tool. Pinch with both hands to resize and turn. Choose Vertices to reshape corners. Controllers: trigger. Desktop: drag objects, drag empty space to orbit, scroll to zoom.<div id="status">Loading studio…</div></footer></div>
+<div id="fatal" role="alert"></div>
+<script>window.addEventListener('error',e=>{if(e.target?.tagName==='SCRIPT'||!window.forgeReady){const n=document.getElementById('fatal');n.style.display='block';n.textContent='VR Forge could not start. Check your browser, WebGL support and internet connection.'}},true);</script>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), Q=()=>new T.Quaternion();
+const scene=new T.Scene();scene.background=new T.Color(0x182331);scene.fog=new T.Fog(0x182331,10,28);
+const camera=new T.PerspectiveCamera(55,innerWidth/innerHeight,.025,60);camera.position.set(2.25,1.9,2.8);
+const renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');renderer.xr.setFramebufferScaleFactor(0.85);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;document.body.prepend(renderer.domElement);
+const orbit=new OrbitControls(camera,renderer.domElement);orbit.target.set(0,1.18,-.65);orbit.enableDamping=true;orbit.minDistance=.35;orbit.maxDistance=12;orbit.update();
+scene.add(new T.HemisphereLight(0xe9f5ff,0x566078,2.3));const sun=new T.DirectionalLight(0xffebd1,2.4);sun.position.set(-3,6,4);scene.add(sun);const fill=new T.DirectionalLight(0x7cc9ff,1.4);fill.position.set(3,3,-4);scene.add(fill);
+function box(w,h,d,c,x,y,z){const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color:c,roughness:.86}));m.position.set(x,y,z);scene.add(m);return m}
+box(35,.08,35,0x43515e,0,-.045,0);const grid=new T.GridHelper(32,64,0x627d8b,0x53616f);grid.position.y=.004;scene.add(grid);
+for(let i=0;i<12;i++){const a=i*Math.PI/6;const p=box(.18,3.8,.18,0x354759,Math.cos(a)*7,1.9,Math.sin(a)*7);p.rotation.y=-a;}
+const workspace=new T.Group();scene.add(workspace);
+const deck=new T.Mesh(new T.CylinderGeometry(.46,.49,.045,64),new T.MeshStandardMaterial({color:0x354e60,roughness:.65,metalness:.25}));deck.position.set(.21,.91,-.83);workspace.add(deck);
+const ring=new T.Mesh(new T.TorusGeometry(.44,.004,6,64),new T.MeshBasicMaterial({color:0x71ddea}));ring.rotation.x=Math.PI/2;ring.position.copy(deck.position).add(V(0,.026,0));workspace.add(ring);
+const objects=[];let selected=null,mode='Move',nextId=1,undo=[],redo=[],desk=null,dual=null,needsAlign=false;
+const palette=[0x5cc9f0,0xf9a55e,0x85d4a0,0xb3a1ff,0xf584b4,0xf1df86,0xe6edf5];
+const markerGeo=new T.SphereGeometry(.012,10,8), markerMat=new T.MeshBasicMaterial({color:0x89f4ff,depthTest:false}), hoverMat=new T.MeshBasicMaterial({color:0xffe49a,depthTest:false});
+const edgeMat=new T.LineBasicMaterial({color:0xa6edff,transparent:true,opacity:.65,depthTest:false});
+const info=document.getElementById('status');let panelStatus;let toast='Ready';let expires=0;
+function say(s){toast=s;expires=performance.now()+4000;info.textContent=s;if(panelStatus)drawLabel(panelStatus,s,'#a0edff',true)}
+function geometry(kind){
+ let v,f;
+ if(kind==='Cube'){v=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];f=[0,2,1,0,3,2,4,5,6,4,6,7,0,4,7,0,7,3,1,2,6,1,6,5,0,1,5,0,5,4,3,7,6,3,6,2]}
+ else if(kind==='Pyramid'){v=[[-1,-1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1],[0,1,0]];f=[0,1,2,0,2,3,0,4,1,1,4,2,2,4,3,3,4,0]}
+ else if(kind==='Tetra'){v=[[1,1,1],[-1,-1,1],[-1,1,-1],[1,-1,-1]];f=[0,2,1,0,1,3,0,3,2,1,2,3]}
+ else if(kind==='Diamond'){v=[[0,1,0],[0,-1,0],[1,0,0],[0,0,1],[-1,0,0],[0,0,-1]];f=[0,3,2,0,4,3,0,5,4,0,2,5,1,2,3,1,3,4,1,4,5,1,5,2]}
+ else{v=[];f=[];const n=12;for(let y of [-1,1])for(let i=0;i<n;i++){let a=i*Math.PI*2/n;v.push([Math.cos(a),y,Math.sin(a)])}v.push([0,-1,0],[0,1,0]);for(let i=0;i<n;i++){let j=(i+1)%n;f.push(i,i+n,j+n,i,j+n,j,2*n,i,j,2*n+1,j+n,i+n)}}
+ return {p:v.flat().map(x=>x*.115),f};
+}
+function meshGeo(p,f){let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(f);g.computeVertexNormals();g.computeBoundingSphere();g.computeBoundingBox();return g}
+function makeObject(d){
+ const o={id:d.id,kind:d.kind,color:d.color,f:d.f.slice()};o.mesh=new T.Mesh(meshGeo(d.p,d.f),new T.MeshStandardMaterial({color:d.color,roughness:.35,metalness:.15,flatShading:true,side:T.DoubleSide}));
+ o.mesh.position.fromArray(d.pos);o.mesh.quaternion.fromArray(d.rot);o.mesh.scale.fromArray(d.scale);o.mesh.userData.obj=o;workspace.add(o.mesh);
+ o.vertices=new T.Group();o.mesh.add(o.vertices);for(let i=0;i<d.p.length/3;i++){const m=new T.Mesh(markerGeo,markerMat);m.userData.obj=o;m.userData.vertex=i;m.renderOrder=6;o.vertices.add(m)}
+ o.edges=new T.LineSegments(new T.WireframeGeometry(o.mesh.geometry),edgeMat);o.edges.renderOrder=4;o.mesh.add(o.edges);objects.push(o);refresh(o);return o
+}
+function refresh(o){const a=o.mesh.geometry.attributes.position;a.needsUpdate=true;o.mesh.geometry.computeVertexNormals();o.mesh.geometry.computeBoundingSphere();o.mesh.geometry.computeBoundingBox();o.edges.geometry.dispose();o.edges.geometry=new T.WireframeGeometry(o.mesh.geometry);for(let i=0;i<a.count;i++)o.vertices.children[i].position.fromBufferAttribute(a,i);updateMarkers(o)}
+function updateMarkers(o){for(const m of o.vertices.children)m.scale.set(1/Math.max(.05,o.mesh.scale.x),1/Math.max(.05,o.mesh.scale.y),1/Math.max(.05,o.mesh.scale.z))}
+function choose(o){selected=o;for(const x of objects){x.vertices.visible=x===o&&mode==='Vertices';x.edges.visible=x===o;x.mesh.material.emissive.setHex(x===o?0x12394a:0x000000)}updateTools()}
+function data(o){return{id:o.id,kind:o.kind,color:o.color,p:Array.from(o.mesh.geometry.attributes.position.array),f:o.f.slice(),pos:o.mesh.position.toArray(),rot:o.mesh.quaternion.toArray(),scale:o.mesh.scale.toArray()}}
+function snapshot(){return JSON.stringify({objects:objects.map(data),selected:selected?.id??null,nextId})}
+function dispose(o){o.mesh.removeFromParent();o.mesh.geometry.dispose();o.mesh.material.dispose();o.edges.geometry.dispose();objects.splice(objects.indexOf(o),1)}
+function restore(raw){const d=JSON.parse(raw);for(const o of [...objects])dispose(o);nextId=d.nextId;for(const x of d.objects)makeObject(x);choose(objects.find(o=>o.id===d.selected)||null)}
+function checkpoint(){undo.push(snapshot());if(undo.length>40)undo.shift();redo=[]}
+function busy(){return !!desk||[...hands.values()].some(h=>h.grab)}
+function add(kind,initial=false){if(objects.length>=80){say('Studio limit: 80 models');return}if(!initial)checkpoint();let g=geometry(kind);let n=objects.length;let o=makeObject({id:nextId++,kind,color:palette[n%palette.length],...g,pos:[.21+((n%3)-1)*.24,1.19+Math.floor(n/3)%3*.25,-.69-(Math.floor(n/9)%3)*.25],rot:[0,0,0,1],scale:[1,1,1]});choose(o);say(kind+' created')}
+const actions=[['Cube',()=>add('Cube')],['Pyramid',()=>add('Pyramid')],['Tetra',()=>add('Tetra')],['Diamond',()=>add('Diamond')],['Cylinder',()=>add('Cylinder')],['Move',()=>setMode('Move')],['Rotate',()=>setMode('Rotate')],['Scale',()=>setMode('Scale')],['Vertices',()=>setMode('Vertices')],['Color',()=>{if(!selected)return;checkpoint();selected.color=palette[(palette.indexOf(selected.color)+1)%palette.length];selected.mesh.material.color.setHex(selected.color);say('Material changed')}],['Copy',()=>{if(!selected||objects.length>=80)return;checkpoint();let d=data(selected);d.id=nextId++;d.pos[0]+=.27;choose(makeObject(d));say('Model duplicated')}],['Delete',()=>{if(!selected)return;checkpoint();dispose(selected);choose(null);say('Model deleted')}],['Undo',()=>{if(undo.length){redo.push(snapshot());restore(undo.pop());say('Undone')}}],['Redo',()=>{if(redo.length){undo.push(snapshot());restore(redo.pop());say('Redone')}}],['Save',()=>{try{localStorage.setItem('iliam-vr-forge-v1',snapshot());say('Saved on this device')}catch{say('Local save unavailable')}}],['Load',()=>{try{let s=localStorage.getItem('iliam-vr-forge-v1');if(s){checkpoint();restore(s);say('Saved scene loaded')}else say('No local save yet')}catch{say('Unable to load saved scene')}}],['Recenter',()=>{if(renderer.xr.isPresenting){needsAlign=true;say('Workspace recentered')}else{orbit.target.set(.15,1.2,-.7);camera.position.set(2.25,1.9,2.8);orbit.update();say('View reset')}}],['Exit VR',()=>{renderer.xr.getSession()?.end()}]];
+function setMode(m){mode=m;choose(selected);say(m==='Vertices'?'Pinch a highlighted corner and pull':m+' mode')}
+function runAction(fn){if(busy()){say('Release the model first');return}fn();updateTools()}
+const domTools=document.getElementById('tools'), buttons=[];
+const panel=new T.Group();panel.position.set(-.48,1.32,-.76);panel.rotation.y=.23;workspace.add(panel);
+const panelBack=new T.Mesh(new T.BoxGeometry(.49,.68,.018),new T.MeshStandardMaterial({color:0x152536,roughness:.8}));panelBack.position.z=-.016;panel.add(panelBack);
+function label(w,h,x,y,text){let c=document.createElement('canvas');c.width=512;c.height=Math.max(64,Math.round(512*h/w));let tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;let m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex,transparent:true,side:T.DoubleSide}));m.position.set(x,y,.004);m.userData.canvas=c;panel.add(m);drawLabel(m,text);return m}
+function drawLabel(m,s,fg='#ebf5ff',flat=false,active=false){const c=m.userData.canvas,ctx=c.getContext('2d');ctx.clearRect(0,0,c.width,c.height);if(!flat){ctx.fillStyle=active?'#24647c':'#263e53';ctx.beginPath();ctx.roundRect(3,3,c.width-6,c.height-6,Math.min(18,c.height/4));ctx.fill();ctx.strokeStyle=active?'#8cefff':'#526d83';ctx.lineWidth=3;ctx.stroke()}ctx.fillStyle=fg;ctx.font='600 '+Math.min(c.height*.52,flat?38:76)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s,c.width/2,c.height/2,c.width-18);m.material.map.needsUpdate=true}
+drawLabel(label(.43,.065,0,.287,'VR FORGE'),'VR FORGE','#b1f3ff',true);
+panelStatus=label(.45,.05,0,-.28,'Ready');
+for(let i=0;i<actions.length;i++){let [name,fn]=actions[i];const b=document.createElement('button');b.textContent=name;b.onclick=()=>runAction(fn);if(name!=='Exit VR')domTools.append(b);let col=i%3,row=Math.floor(i/3);let p=label(.145,.061,(col-1)*.154,.213-row*.078,name);p.userData.action=fn;buttons.push({b,p,name})}
+function updateTools(){for(const t of buttons){const active=t.name===mode;t.b.classList.toggle('active',active);drawLabel(t.p,t.name,'#eff7ff',false,active)}}
+const ray=new T.Raycaster();ray.near=.001;ray.far=8;
+function localPoint(p){return workspace.worldToLocal(p.clone())}
+function localQuat(q){return workspace.getWorldQuaternion(Q()).invert().multiply(q)}
+function vertexNear(p){let best=null,d=.035;if(mode==='Vertices'&&selected){for(const m of selected.vertices.children){let k=m.getWorldPosition(V()).distanceTo(p);if(k<d){best=m;d=k}}}return best}
+function directButton(p){let best=null,d=.026;for(const t of buttons){const l=t.p.worldToLocal(p.clone());if(Math.abs(l.x)<.073&&Math.abs(l.y)<.031&&Math.abs(l.z)<d){best=t.p;d=Math.abs(l.z)}}return best}
+function directObject(p){let best=null,d=.04;for(const o of objects){let l=o.mesh.worldToLocal(p.clone());let cl=o.mesh.geometry.boundingBox.clampPoint(l,V());let k=o.mesh.localToWorld(cl).distanceTo(p);if(k<d){d=k;best=o}}return best}
+function pick(origin,dir,near){scene.updateMatrixWorld(true);if(near){let b=directButton(near);if(b)return{button:b};let m=vertexNear(near);if(m)return{o:m.userData.obj,vertex:m.userData.vertex,point:m.getWorldPosition(V())};let o=directObject(near);if(o)return{o,point:near.clone()}}
+ ray.set(origin,dir);let targets=[...buttons.map(t=>t.p),...objects.map(o=>o.mesh)];if(mode==='Vertices'&&selected)targets.push(...selected.vertices.children);let hits=ray.intersectObjects(targets,false);if(!hits.length)return null;let h=hits[0];if(h.object.userData.action)return{button:h.object};let o=h.object.userData.obj;return{o,vertex:h.object.userData.vertex,point:h.point}}
+function startGrab(h,hit){if(!hit){if(!busy())choose(null);return}if(hit.button){runAction(hit.button.userData.action);return}let o=hit.o;if(!o)return;
+ let other=[...hands.values()].find(k=>k!==h&&k.grab);if(other&&(other.grab.o!==o||mode==='Vertices'))return;if(mode==='Vertices'&&hit.vertex===undefined){choose(o);say('Pinch a glowing vertex');return}
+ if(!other)checkpoint();choose(o);let p=localPoint(h.pos);h.grab={o,vertex:hit.vertex,p0:p.clone(),pos:o.mesh.position.clone(),rot:o.mesh.quaternion.clone(),q:localQuat(h.q),scale:o.mesh.scale.clone(),world0:workspace.localToWorld(p.clone()),vertex0:hit.vertex!==undefined?o.mesh.localToWorld(V().fromBufferAttribute(o.mesh.geometry.attributes.position,hit.vertex)):null};if(other)beginDual(h,other)}
+function beginDual(a,b){let p=localPoint(a.pos),q=localPoint(b.pos);let v=q.clone().sub(p);if(v.length()<.025)return;let o=a.grab.o;let mid=p.clone().add(q).multiplyScalar(.5);dual={a,b,o,vec:v,mid,offset:o.mesh.position.clone().sub(mid),rot:o.mesh.quaternion.clone(),scale:o.mesh.scale.clone()}}
+function resetGrab(h){const g=h.grab;if(!g)return;g.p0=localPoint(h.pos);g.pos=g.o.mesh.position.clone();g.rot=g.o.mesh.quaternion.clone();g.q=localQuat(h.q);g.scale=g.o.mesh.scale.clone();g.world0=h.pos.clone();if(g.vertex!==undefined)g.vertex0=g.o.mesh.localToWorld(V().fromBufferAttribute(g.o.mesh.geometry.attributes.position,g.vertex))}
+function endGrab(h){h.grab=null;if(dual&&(dual.a===h||dual.b===h)){let other=dual.a===h?dual.b:dual.a;dual=null;resetGrab(other)}}
+function manipulate(h){const g=h.grab;if(!g||dual)return;let o=g.o,p=localPoint(h.pos),d=p.clone().sub(g.p0);
+ if(g.vertex!==undefined){const dest=g.vertex0.clone().add(h.pos.clone().sub(g.world0));const l=o.mesh.worldToLocal(dest);let a=o.mesh.geometry.attributes.position;a.setXYZ(g.vertex,l.x,l.y,l.z);refresh(o)}
+ else if(mode==='Rotate'){o.mesh.quaternion.copy(localQuat(h.q).multiply(g.q.clone().invert()).multiply(g.rot))}
+ else if(mode==='Scale'){let f=T.MathUtils.clamp(Math.exp(d.y*3),.15,7);o.mesh.scale.copy(g.scale).multiplyScalar(f).clampScalar(.08,12);updateMarkers(o)}
+ else{o.mesh.position.copy(g.pos).add(d)}}
+function manipulateDual(){if(!dual)return;let {a,b,o,vec,offset,rot,scale}=dual;let p=localPoint(a.pos),q=localPoint(b.pos),v=q.clone().sub(p);if(v.length()<.01)return;let f=T.MathUtils.clamp(v.length()/vec.length(),.08,12),r=Q().setFromUnitVectors(vec.clone().normalize(),v.normalize());o.mesh.scale.copy(scale).multiplyScalar(f).clampScalar(.08,12);o.mesh.quaternion.copy(r.clone().multiply(rot));o.mesh.position.copy(p.add(q).multiplyScalar(.5)).add(offset.clone().multiplyScalar(f).applyQuaternion(r));updateMarkers(o)}
+const jointNames=['wrist','thumb-metacarpal','thumb-phalanx-proximal','thumb-phalanx-distal','thumb-tip','index-finger-metacarpal','index-finger-phalanx-proximal','index-finger-phalanx-intermediate','index-finger-phalanx-distal','index-finger-tip','middle-finger-metacarpal','middle-finger-phalanx-proximal','middle-finger-phalanx-intermediate','middle-finger-phalanx-distal','middle-finger-tip','ring-finger-metacarpal','ring-finger-phalanx-proximal','ring-finger-phalanx-intermediate','ring-finger-phalanx-distal','ring-finger-tip','pinky-finger-metacarpal','pinky-finger-phalanx-proximal','pinky-finger-phalanx-intermediate','pinky-finger-phalanx-distal','pinky-finger-tip'];
+const hands=new Map(), jointGeo=new T.SphereGeometry(.006,8,6);
+function handState(source){let group=new T.Group();scene.add(group);let mat=new T.MeshBasicMaterial({color:source.handedness==='left'?0x79ddff:0xffc48a,transparent:true,opacity:.86});let dots=jointNames.map(()=>{let m=new T.Mesh(jointGeo,mat);group.add(m);return m});let tip=new T.Mesh(new T.SphereGeometry(.012,10,8),mat);group.add(tip);let line=new T.Line(new T.BufferGeometry().setFromPoints([V(),V()]),new T.LineBasicMaterial({color:mat.color,transparent:true,opacity:.45}));group.add(line);let h={group,dots,tip,line,pos:V(),q:Q(),origin:V(),dir:V(0,0,-1),down:false,grab:null,blocked:false};hands.set(source,h);return h}
+function point(p){return V(p.x,p.y,p.z)}
+function updateXR(frame){const ref=renderer.xr.getReferenceSpace(),session=renderer.xr.getSession();if(!ref||!session)return;
+ if(needsAlign){let pose=frame.getViewerPose(ref);if(pose){let {position,orientation}=pose.transform;let q=Q().set(orientation.x,orientation.y,orientation.z,orientation.w),forward=V(0,0,-1).applyQuaternion(q);workspace.rotation.y=Math.atan2(-forward.x,-forward.z);workspace.position.set(position.x,position.y-1.6,position.z);workspace.updateMatrixWorld(true);needsAlign=false}}
+ let present=new Set(session.inputSources);
+ for(const [source,h] of hands)if(!present.has(source)){endGrab(h);h.group.removeFromParent();h.line.geometry.dispose();h.line.material.dispose();h.tip.geometry.dispose();h.tip.material.dispose();hands.delete(source)}
+ for(const source of present){let h=hands.get(source)||handState(source);let rp=frame.getPose(source.targetRaySpace,ref),pp=source.gripSpace?frame.getPose(source.gripSpace,ref):rp;let down=false,near=null,valid=false;
+ if(rp){h.origin.copy(point(rp.transform.position));h.dir.set(0,0,-1).applyQuaternion(Q().copy(rp.transform.orientation));}
+ if(source.hand){let poses=jointNames.map(n=>{let j=source.hand.get(n);return j?frame.getJointPose(j,ref):null});for(let i=0;i<poses.length;i++){let j=poses[i],m=h.dots[i];m.visible=!!j;if(j)m.position.copy(point(j.transform.position))}
+ let thumb=poses[4],index=poses[9],wrist=poses[0];if(thumb&&index&&wrist){let a=point(thumb.transform.position),b=point(index.transform.position);h.pos.copy(a).add(b).multiplyScalar(.5);h.q.copy(wrist.transform.orientation);near=h.pos;down=a.distanceTo(b)<(h.down?.032:.022);valid=true;if(!rp){h.origin.copy(b);h.dir.copy(b).sub(point(poses[7]?.transform.position||wrist.transform.position)).normalize()}}}
+ else{h.dots.forEach(m=>m.visible=false);if(pp&&rp){h.pos.copy(point(pp.transform.position));h.q.copy(pp.transform.orientation);down=!!source.gamepad?.buttons[0]?.pressed;valid=true}}
+ h.group.visible=valid;if(!valid){endGrab(h);h.down=false;h.blocked=true;continue}h.tip.position.copy(h.pos);h.tip.scale.setScalar(down?1.35:1);let la=h.line.geometry.attributes.position;la.setXYZ(0,h.origin.x,h.origin.y,h.origin.z);let end=h.origin.clone().addScaledVector(h.dir,1.5);la.setXYZ(1,end.x,end.y,end.z);la.needsUpdate=true;h.line.frustumCulled=false;h.line.visible=!h.grab;
+ if(h.blocked){if(!down)h.blocked=false}else if(down&&!h.down){startGrab(h,pick(h.origin,h.dir,near))}else if(!down&&h.down){endGrab(h)}h.down=down;
+ }
+ if(dual)manipulateDual();else for(const h of hands.values())manipulate(h)
+}
+function mouseRay(e){let r=renderer.domElement.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);return{origin:ray.ray.origin.clone(),dir:ray.ray.direction.clone()}}
+const canvas=renderer.domElement;
+canvas.addEventListener('pointerdown',e=>{if(renderer.xr.isPresenting||e.button!==0||desk)return;let r=mouseRay(e),hit=pick(r.origin,r.dir);if(!hit)return;if(hit.button){e.stopImmediatePropagation();runAction(hit.button.userData.action);return}choose(hit.o);if(mode==='Vertices'&&hit.vertex===undefined)return;e.stopImmediatePropagation();e.preventDefault();orbit.enabled=false;canvas.setPointerCapture(e.pointerId);checkpoint();let plane=new T.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(V()),hit.point);desk={id:e.pointerId,o:hit.o,vertex:hit.vertex,plane,start:hit.point.clone(),pos:hit.o.mesh.position.clone(),rot:hit.o.mesh.quaternion.clone(),scale:hit.o.mesh.scale.clone(),x:e.clientX,y:e.clientY,vertex0:hit.vertex!==undefined?hit.o.mesh.localToWorld(V().fromBufferAttribute(hit.o.mesh.geometry.attributes.position,hit.vertex)):null}},true);
+canvas.addEventListener('pointermove',e=>{if(!desk||desk.id!==e.pointerId)return;const g=desk,o=g.o,r=mouseRay(e);let p=new T.Ray(r.origin,r.dir).intersectPlane(g.plane,V());if(!p)return;if(g.vertex!==undefined){let l=o.mesh.worldToLocal(g.vertex0.clone().add(p.sub(g.start)));o.mesh.geometry.attributes.position.setXYZ(g.vertex,l.x,l.y,l.z);refresh(o)}else if(mode==='Rotate'){o.mesh.quaternion.copy(Q().setFromEuler(new T.Euler((e.clientY-g.y)*.012,(e.clientX-g.x)*.012,0)).multiply(g.rot))}else if(mode==='Scale'){o.mesh.scale.copy(g.scale).multiplyScalar(Math.exp((g.y-e.clientY)*.008)).clampScalar(.08,12);updateMarkers(o)}else{o.mesh.position.copy(g.pos).add(localPoint(p).sub(localPoint(g.start)))}});
+function endDesk(e){if(desk&&desk.id===e.pointerId){desk=null;orbit.enabled=true}}
+canvas.addEventListener('pointerup',endDesk);canvas.addEventListener('pointercancel',endDesk);canvas.addEventListener('lostpointercapture',endDesk);
+window.addEventListener('keydown',e=>{if(busy())return;let key=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&key==='z'){e.preventDefault();runAction(actions[e.shiftKey?13:12][1])}else if(key==='delete')runAction(actions[11][1]);else if(key==='v')setMode('Vertices');else if(key==='g')setMode('Move');else if(key==='r')setMode('Rotate');else if(key==='s'&&!e.ctrlKey&&!e.metaKey)setMode('Scale')});
+const enter=document.getElementById('enter');async function checkVR(){try{let ok=await navigator.xr?.isSessionSupported('immersive-vr');enter.disabled=!ok;enter.textContent=ok?'Enter VR':'VR unavailable · desktop mode'}catch{enter.textContent='VR unavailable · desktop mode'}}
+enter.onclick=async()=>{enter.disabled=true;let session;try{session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:['hand-tracking']});await renderer.xr.setSession(session)}catch(e){if(session)try{await session.end()}catch{}say('Could not enter VR: '+e.message);enter.disabled=false}};
+renderer.xr.addEventListener('sessionstart',()=>{document.body.classList.add('xr');needsAlign=true;orbit.enabled=false});
+renderer.xr.addEventListener('sessionend',()=>{document.body.classList.remove('xr');for(const h of hands.values()){endGrab(h);h.group.removeFromParent();h.line.geometry.dispose();h.line.material.dispose();h.tip.geometry.dispose();h.tip.material.dispose()}hands.clear();dual=null;orbit.enabled=true;enter.disabled=false;workspace.position.set(0,0,0);workspace.rotation.set(0,0,0);orbit.update();say('VR session ended')});
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+add('Cube',true);updateTools();say('Ready — select a shape or grab the cube');checkVR();window.forgeReady=true;
+renderer.setAnimationLoop((time,frame)=>{if(frame&&renderer.xr.isPresenting)updateXR(frame);else orbit.update();if(expires&&time>expires){expires=0;const s=mode+' · '+objects.length+' model'+(objects.length===1?'':'s');info.textContent=s;drawLabel(panelStatus,s,'#a0edff',true)}renderer.render(scene,camera)});
+</script>
+</body>
+</html>
