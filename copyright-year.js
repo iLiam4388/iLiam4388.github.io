@@ -44,6 +44,10 @@
       corner.innerHTML=ornament;
       trim.appendChild(corner);
     }
+    const label=document.createElement("span");
+    label.textContent="Hanukkah";
+    label.style.cssText="position:absolute;top:8px;left:50%;transform:translateX(-50%);font:600 clamp(12px,2.8vw,16px)/1.4 system-ui,sans-serif;letter-spacing:.06em;color:#f5d78c;background:#17365d;padding:3px 12px;border-radius:0 0 10px 10px;white-space:nowrap;box-shadow:0 2px 6px #0003;";
+    trim.appendChild(label);
     document.body.appendChild(trim);
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",mount,{once:true});
