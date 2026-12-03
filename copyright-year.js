@@ -25,11 +25,28 @@
 (function addSeasonalTrim(){
   if(window.self!==window.top)return;
   if(!/^\/(?:index\.html|photos\.html|videos\.html|downloads\.html|store\.html|community\.html|games\.html|other\.html|liam-coins\.html|tutorials\.html)?$/i.test(location.pathname))return;
-  if(!document.body||document.getElementById("iliam-seasonal-trim"))return;
-  const trim=document.createElement("div");
-  trim.id="iliam-seasonal-trim";
-  trim.setAttribute("aria-hidden","true");
-  trim.style.cssText="position:fixed;top:0;left:0;right:0;height:2px;z-index:100;pointer-events:none;background:repeating-linear-gradient(90deg,#517fc2 0 32px,#b9c9e3 32px 48px,#d9bc77 48px 52px,#517fc2 52px 64px);opacity:.82;";
-  document.body.appendChild(trim);
+  function mount(){
+    if(!document.body||document.getElementById("iliam-seasonal-trim"))return;
+    const trim=document.createElement("div");
+    trim.id="iliam-seasonal-trim";
+    trim.setAttribute("aria-hidden","true");
+    trim.style.cssText="position:fixed;inset:0 0 auto;height:0;z-index:100;pointer-events:none;";
+    const star='<path d="M0 -8 7 4 -7 4Z M0 8 7 -4 -7 -4Z" fill="none" stroke="#e4c477" stroke-width="1.4"/>';
+    let lights="";
+    for(let i=0;i<7;i++){
+      const x=10+i*20,y=9+Math.sin(i*Math.PI/6)*9;
+      lights+='<g transform="translate('+x+' '+y+')"><path d="M0 0v4" stroke="#557ca8" stroke-width="1.5"/><rect x="-3" y="4" width="6" height="8" rx="3" fill="'+(i%2?"#e4c477":"#82b8ff")+'" stroke="#31598d" stroke-width=".6"/></g>';
+    }
+    const ornament='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 48" style="width:clamp(76px,15vw,140px);height:auto;display:block;overflow:visible" focusable="false"><path d="M0 5 Q70 30 140 5" fill="none" stroke="#557ca8" stroke-width="1.6"/>'+lights+'<g transform="translate(30 35)">'+star+'</g><g transform="translate(110 35) scale(.7)">'+star+'</g></svg>';
+    for(const side of ["left","right"]){
+      const corner=document.createElement("div");
+      corner.style.cssText="position:absolute;top:0;"+side+":0;filter:drop-shadow(0 1px 2px rgba(22,48,83,.35));";
+      corner.innerHTML=ornament;
+      trim.appendChild(corner);
+    }
+    document.body.appendChild(trim);
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",mount,{once:true});
+  else mount();
 })();
 /* END CHATGPT-MANAGED SEASONAL DECORATION */
