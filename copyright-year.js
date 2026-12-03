@@ -20,3 +20,16 @@
     console.warn("Could not get server year; using footer's default year.",error);
   }
 })();
+
+/* BEGIN CHATGPT-MANAGED SEASONAL DECORATION — Hanukkah 2026 */
+(function addSeasonalTrim(){
+  if(window.self!==window.top)return;
+  if(!/^\/(?:index\.html|photos\.html|videos\.html|downloads\.html|store\.html|community\.html|games\.html|other\.html|liam-coins\.html|tutorials\.html)?$/i.test(location.pathname))return;
+  if(!document.body||document.getElementById("iliam-seasonal-trim"))return;
+  const trim=document.createElement("div");
+  trim.id="iliam-seasonal-trim";
+  trim.setAttribute("aria-hidden","true");
+  trim.style.cssText="position:fixed;top:0;left:0;right:0;height:2px;z-index:100;pointer-events:none;background:repeating-linear-gradient(90deg,#517fc2 0 32px,#b9c9e3 32px 48px,#d9bc77 48px 52px,#517fc2 52px 64px);opacity:.82;";
+  document.body.appendChild(trim);
+})();
+/* END CHATGPT-MANAGED SEASONAL DECORATION */
