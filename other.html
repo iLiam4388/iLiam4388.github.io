@@ -96,19 +96,30 @@ body{
   .empty-card p{font-size:14px}
   .rider-btn{font-size:12px;padding:15px 10px;letter-spacing:0}
 }
+.hidden-menu{width:min(90%,750px);margin:18px auto;color:white;background:#10264a;border:1px solid #59d7ff;border-radius:16px;text-align:left;box-shadow:0 0 12px #00aaff55;overflow:hidden}
+.hidden-menu summary{cursor:pointer;padding:16px 20px;font-weight:900;letter-spacing:.5px}
+.hidden-menu summary:focus-visible,.hidden-list a:focus-visible{outline:2px solid cyan;outline-offset:-3px}
+.hidden-list{max-height:240px;overflow-y:auto;overscroll-behavior:contain;padding:0 12px 12px}
+.hidden-list a{display:block;padding:12px;margin:6px 0;background:#20395d;border-radius:10px;color:white;text-decoration:none}
+.hidden-list a:hover{background:#31527d}
+.hidden-list small{display:block;color:#b7d8ff;margin-top:4px;overflow-wrap:anywhere}
 </style>
 <link rel="stylesheet" href="nav-badges.css?v=1">
 </head>
 <body>
+<!-- Hidden Pages registry: add every new public-safe hidden page here; never list private/admin pages. -->
+<details class="hidden-menu">
+  <summary>HIDDEN GAMES &amp; PAGES</summary>
+  <nav class="hidden-list" aria-label="Hidden pages">
+    <a href="vr-forge/index.html">VR Forge <small>vr-forge/index.html</small></a>
+    <a href="hidden-games.html">Hidden Games directory <small>hidden-games.html</small></a>
+  </nav>
+</details>
 
 <h1 data-nav-badge-page="other" class="page-title">OTHER</h1>
 <a class="back-btn" href="index.html">← BACK HOME</a>
 <div class="divider"></div>
-<div class="empty-card">
-  <h2>HIDDEN GAMES</h2>
-  <p>Discover unlisted games and experimental pages.</p>
-  <a class="rider-btn" href="hidden-games.html">OPEN HIDDEN GAMES →</a>
-</div>
+
 
 <div class="empty-card">
   <h2>iLIAM WHITEBOARD</h2>
@@ -137,6 +148,6 @@ body{
 <script type="module" src="site-notifications.js"></script>
 <script type="module" src="iliam-sitewide-calls.js?v=1"></script>
 <script defer src="ui-svg-icons.js?v=2"></script>
-<script defer src="copyright-year.js?v=20261203-3"></script>
+<script defer src="copyright-year.js?v=20261203-4"></script>
 </body>
 </html>
