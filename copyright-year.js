@@ -37,10 +37,10 @@
       const x=10+i*20,y=9+Math.sin(i*Math.PI/6)*9;
       lights+='<g transform="translate('+x+' '+y+')"><path d="M0 0v4" stroke="#557ca8" stroke-width="1.5"/><rect x="-3" y="4" width="6" height="8" rx="3" fill="'+(i%2?"#e4c477":"#82b8ff")+'" stroke="#31598d" stroke-width=".6"/></g>';
     }
-    const ornament='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 48" style="width:clamp(76px,15vw,140px);height:auto;display:block;overflow:visible" focusable="false"><path d="M0 5 Q70 30 140 5" fill="none" stroke="#557ca8" stroke-width="1.6"/>'+lights+'<g transform="translate(30 35)">'+star+'</g><g transform="translate(110 35) scale(.7)">'+star+'</g></svg>';
+    const ornament='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 48" style="width:clamp(96px,20vw,175px);height:auto;display:block;overflow:visible" focusable="false"><path d="M0 5 Q70 30 140 5" fill="none" stroke="#557ca8" stroke-width="1.6"/>'+lights+'<g transform="translate(30 35)">'+star+'</g><g transform="translate(110 35) scale(.7)">'+star+'</g></svg>';
     for(const side of ["left","right"]){
       const corner=document.createElement("div");
-      corner.style.cssText="position:absolute;top:0;"+side+":0;filter:drop-shadow(0 1px 2px rgba(22,48,83,.35));";
+      corner.style.cssText="position:absolute;top:8px;"+side+":0;filter:drop-shadow(0 1px 2px rgba(22,48,83,.35));";
       corner.innerHTML=ornament;
       trim.appendChild(corner);
     }
