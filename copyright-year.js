@@ -34,19 +34,20 @@
     const star='<path d="M0 -8 7 4 -7 4Z M0 8 7 -4 -7 -4Z" fill="none" stroke="#e4c477" stroke-width="1.4"/>';
     let lights="";
     for(let i=0;i<7;i++){
-      const x=10+i*20,y=9+Math.sin(i*Math.PI/6)*9;
+      const x=10+i*20,y=5+50*(x/140)*(1-x/140);
       lights+='<g transform="translate('+x+' '+y+')"><path d="M0 0v4" stroke="#557ca8" stroke-width="1.5"/><rect x="-3" y="4" width="6" height="8" rx="3" fill="'+(i%2?"#e4c477":"#82b8ff")+'" stroke="#31598d" stroke-width=".6"/></g>';
     }
-    const ornament='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 48" style="width:clamp(96px,20vw,175px);height:auto;display:block;overflow:visible" focusable="false"><path d="M0 5 Q70 30 140 5" fill="none" stroke="#557ca8" stroke-width="1.6"/>'+lights+'<g transform="translate(30 35)">'+star+'</g><g transform="translate(110 35) scale(.7)">'+star+'</g></svg>';
+    const ornament='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 48" style="width:clamp(72px,20vw,175px);height:auto;display:block;overflow:visible" focusable="false"><path d="M0 5 Q70 30 140 5" fill="none" stroke="#557ca8" stroke-width="1.6"/>'+lights+'<g transform="translate(30 35)">'+star+'</g><g transform="translate(110 35) scale(.7)">'+star+'</g></svg>';
     for(const side of ["left","right"]){
       const corner=document.createElement("div");
-      corner.style.cssText="position:absolute;top:8px;"+side+":0;filter:drop-shadow(0 1px 2px rgba(22,48,83,.35));";
+      corner.style.cssText="position:absolute;top:0;"+side+":0;line-height:0;filter:drop-shadow(0 1px 2px rgba(22,48,83,.35));";
       corner.innerHTML=ornament;
+      if(side==="right")corner.style.transform="scaleX(-1)";
       trim.appendChild(corner);
     }
     const label=document.createElement("span");
     label.textContent="Hanukkah";
-    label.style.cssText="position:absolute;top:8px;left:50%;transform:translateX(-50%);font:600 clamp(12px,2.8vw,16px)/1.4 system-ui,sans-serif;letter-spacing:.06em;color:#f5d78c;background:#17365d;padding:3px 12px;border-radius:0 0 10px 10px;white-space:nowrap;box-shadow:0 2px 6px #0003;";
+    label.style.cssText="position:absolute;top:0;left:50%;transform:translateX(-50%);font:600 clamp(12px,2.8vw,16px)/1.4 system-ui,sans-serif;letter-spacing:.06em;color:#f5d78c;background:#17365d;padding:3px 12px;border-radius:0 0 10px 10px;white-space:nowrap;box-shadow:0 2px 6px #0003;";
     trim.appendChild(label);
     document.body.appendChild(trim);
   }
