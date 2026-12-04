@@ -32,12 +32,17 @@
     trim.setAttribute("aria-hidden","true");
     trim.style.cssText="position:fixed;inset:0 0 auto;height:0;z-index:100;pointer-events:none;";
     const star='<path d="M0 -8 7 4 -7 4Z M0 8 7 -4 -7 -4Z" fill="none" stroke="#e4c477" stroke-width="1.4"/>';
+    const wireY=x=>5+50*(x/140)*(1-x/140);
     let lights="";
     for(let i=0;i<7;i++){
-      const x=10+i*20,y=5+50*(x/140)*(1-x/140);
+      const x=10+i*20,y=wireY(x);
       lights+='<g transform="translate('+x+' '+y+')"><path d="M0 0v4" stroke="#557ca8" stroke-width="1.5"/><rect x="-3" y="4" width="6" height="8" rx="3" fill="'+(i%2?"#e4c477":"#82b8ff")+'" stroke="#31598d" stroke-width=".6"/></g>';
     }
-    const ornament='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 48" style="width:clamp(72px,20vw,175px);height:auto;display:block;overflow:visible" focusable="false"><path d="M0 5 Q70 30 140 5" fill="none" stroke="#557ca8" stroke-width="1.6"/>'+lights+'<g transform="translate(30 35)">'+star+'</g><g transform="translate(110 35) scale(.7)">'+star+'</g></svg>';
+    let stars="";
+    for(const x of [40,100]){
+      stars+='<path d="M'+x+' '+wireY(x)+' V30" stroke="#557ca8" stroke-width="1.2"/><g transform="translate('+x+' 38)">'+star+'</g>';
+    }
+    const ornament='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 48" preserveAspectRatio="xMidYMin meet" style="width:clamp(72px,20vw,175px);height:auto;display:block;overflow:visible;vertical-align:top;max-width:none" focusable="false"><path d="M0 5 Q70 30 140 5" fill="none" stroke="#557ca8" stroke-width="1.6"/>'+lights+stars+'</svg>';
     for(const side of ["left","right"]){
       const corner=document.createElement("div");
       corner.style.cssText="position:absolute;top:0;"+side+":0;line-height:0;filter:drop-shadow(0 1px 2px rgba(22,48,83,.35));";
