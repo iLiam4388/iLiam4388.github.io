@@ -9,6 +9,9 @@ import {defaultAppearance,dotSVG,dotAvatar,styleCosmeticProfile,appearanceForPro
 import {expansion,expansionById,slotFor,rarityFor,describe,cursorSvg,buddySVG,profileClasses,themeVars,pixelTextureSVG,cosmeticArt,cosmeticLabel} from './liam-expansion.js?v=6';
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const catalog=[
+ ['dotGiant','Giant Size',150,'iDot','A larger iDot.',{dotGiant:true}],
+ ['dotSleepy','Sleepy Eyes',75,'iDot','Relaxed sleepy eyes.',{dotSleepy:true}],
+ ['dotHappy','Big Smile',100,'iDot','An extra cheerful expression.',{dotHappy:true}],
  ['miniSize','Mini Size',100,'iDot','Make your iDot smaller.',{miniSize:true}],
  ['follower','iDot Assistant',250,'iDot','Your own customized iDot follows your cursor. Eye tracking is included.',{}],
  ['glasses','iDot Sunglasses',75,'iDot','A cool pair of shades.',{glasses:true}],
@@ -645,7 +648,7 @@ const dotCategories=[
  ['exclusive','Exclusive','<path d="m3 7 4 4 5-7 5 7 4-4-2 11H5zM5 21h14"/>']
 ];
 function dotGroup(id){
- if(id==='miniSize')return 'other';
+ if(['miniSize','dotGiant','dotSleepy','dotHappy'].includes(id))return 'other';
  const slot=slotFor(id);
  if(id==='blue'||['purple','green','gold'].includes(id)||slot==='color')return 'colors';
  if(id==='hat'||['accCap','accSleep','accTop','accPirate','accCrown'].includes(id)||slot==='hatStyle')return 'hats';
@@ -660,12 +663,12 @@ function dotItems(){
  return items;
 }
 const dotOwned=item=>item.free||has(item.id);
-const dotActive=item=>item.group==='other'?Boolean(appearance.miniSize)===(item.id==='miniSize'):item.isNone?(item.group==='hats'?!appearance.hat&&!appearance.hatStyle:item.group==='eyewear'?!appearance.glasses&&!appearance.eyewearStyle:item.group==='extras'?!appearance.accessory:!appearance.favicon):item.group==='colors'?appearance.color===item.id:item.id==='favicon'?appearance.favicon===true:equipped(item.id);
+const dotActive=item=>item.group==='other'?item.id==='normalSize'?!appearance.miniSize&&!appearance.dotGiant:Boolean(appearance[item.id]):item.isNone?(item.group==='hats'?!appearance.hat&&!appearance.hatStyle:item.group==='eyewear'?!appearance.glasses&&!appearance.eyewearStyle:item.group==='extras'?!appearance.accessory:!appearance.favicon):item.group==='colors'?appearance.color===item.id:item.id==='favicon'?appearance.favicon===true:equipped(item.id);
 function dotTryOn(item){
- if(!item||(dotActive(item)&&dotOwned(item)))return {...appearance};
+ if(!item||(dotActive(item)&&dotOwned(item)&&!['dotSleepy','dotHappy'].includes(item.id)))return {...appearance};
  const id=item.id,slot=slotFor(id),next={...appearance};
  if(item.isNone){if(item.group==='hats')Object.assign(next,{hat:false,hatStyle:''});else if(item.group==='eyewear')Object.assign(next,{glasses:false,eyewearStyle:''});else if(item.group==='extras')next.accessory='';else if(item.group==='exclusive')next.favicon=false;return next;}
- if(item.group==='other')next.miniSize=id==='miniSize';
+ if(item.group==='other'){if(['normalSize','miniSize','dotGiant'].includes(id)){next.miniSize=id==='miniSize';next.dotGiant=id==='dotGiant';}else next[id]=!appearance[id];}
  else if(item.group==='colors')next.color=id;
  else if(id==='favicon'){Object.assign(next,{favicon:true,accessory:'',hat:false,hatStyle:''});}
  else if(id==='hat'){Object.assign(next,{hat:true,accessory:'',hatStyle:'',favicon:false});}
@@ -678,7 +681,7 @@ function dotTryOn(item){
 function dotAction(item){
  if(!dotOwned(item))return buy(item.id,item.price,dotTryOn(item));
  if(item.isNone)return equip(dotTryOn(item));
- if(item.group==='other')return equip({miniSize:item.id==='miniSize'});
+ if(item.group==='other')return equip(dotTryOn(item));
  if(item.group==='colors')return equip({color:item.id});
  if(item.id==='favicon')return equip({favicon:!appearance.favicon,...(!appearance.favicon?{accessory:'',hat:false,hatStyle:''}:{})});
  return switchItem(item.id);
@@ -707,7 +710,7 @@ function renderDotStudio(){
  if(selected){const active=dotActive(selected),owned=dotOwned(selected);const state=active?'Equipped':owned?'Owned':selected.price+' LC · Preview';label.append(element('span',state,'lc-avatar-state'));if(!owned){const action=button('Unlock · '+selected.price+' LC',()=>dotAction(selected),busy||!wallet||!canAfford(selected.price));action.classList.add('lc-avatar-action');label.append(action);}}
  const strip=element('div','','lc-avatar-strip');strip.setAttribute('aria-label','Available '+dotCategory);
  for(const item of visible){
-  const b=button('',()=>{dotScroll=strip.scrollLeft;dotSelection=item.id;if(dotOwned(item)&&!dotActive(item))dotAction(item);else customize()},busy||!wallet);b.className='lc-avatar-option';b.setAttribute('aria-pressed',String(selected?.id===item.id));b.setAttribute('aria-label',item.name+', '+(dotOwned(item)?dotActive(item)?'equipped':'owned':item.price+' LC'));
+  const b=button('',()=>{dotScroll=strip.scrollLeft;dotSelection=item.id;if(dotOwned(item)&&(!dotActive(item)||['dotSleepy','dotHappy'].includes(item.id)))dotAction(item);else customize()},busy||!wallet);b.className='lc-avatar-option';b.setAttribute('aria-pressed',String(selected?.id===item.id));b.setAttribute('aria-label',item.name+', '+(dotOwned(item)?dotActive(item)?'equipped':'owned':item.price+' LC'));
   const thumb=element('span','','lc-avatar-thumb');thumb.innerHTML=dotSVG(item.group==='colors'?{color:item.id}:item.config);b.append(thumb,element('span',item.name,'lc-avatar-item-name'),element('span',dotActive(item)?'Equipped':dotOwned(item)?'Owned':item.price+' LC','lc-avatar-item-price'));strip.append(b);
  }
  strip.addEventListener('scroll',()=>{dotScroll=strip.scrollLeft},{passive:true});
