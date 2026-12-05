@@ -9,6 +9,7 @@ import {defaultAppearance,dotSVG,dotAvatar,styleCosmeticProfile,appearanceForPro
 import {expansion,expansionById,slotFor,rarityFor,describe,cursorSvg,buddySVG,profileClasses,themeVars,pixelTextureSVG,cosmeticArt,cosmeticLabel} from './liam-expansion.js?v=6';
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const catalog=[
+ ['miniSize','Mini Size',100,'iDot','Make your iDot smaller.',{miniSize:true}],
  ['follower','iDot Assistant',250,'iDot','Your own customized iDot follows your cursor. Eye tracking is included.',{}],
  ['glasses','iDot Sunglasses',75,'iDot','A cool pair of shades.',{glasses:true}],
  ['hat','iDot Beanie',75,'iDot','A cozy pink hat.',{hat:true}],
@@ -644,6 +645,7 @@ const dotCategories=[
  ['exclusive','Exclusive','<path d="m3 7 4 4 5-7 5 7 4-4-2 11H5zM5 21h14"/>']
 ];
 function dotGroup(id){
+ if(id==='miniSize')return 'other';
  const slot=slotFor(id);
  if(id==='blue'||['purple','green','gold'].includes(id)||slot==='color')return 'colors';
  if(id==='hat'||['accCap','accSleep','accTop','accPirate','accCrown'].includes(id)||slot==='hatStyle')return 'hats';
@@ -653,14 +655,14 @@ function dotGroup(id){
 function dotItems(){
  const items=[{id:'blue',name:'Classic Blue',price:0,config:{color:'blue'},group:'colors',free:true},...catalog.filter(r=>r[3]==='iDot'&&!storeIds.has(r[0])).map(([id,name,price,group,desc,config])=>({id,name,price,config,group:dotGroup(id)}))];
  for(const group of ['hats','eyewear','extras','exclusive'])items.unshift({id:'none-'+group,name:'None',price:0,config:{},group,free:true,isNone:true});
- items.push({id:'normalSize',name:'Normal Size',price:0,config:{miniSize:false},group:'other',free:true},{id:'miniSize',name:'Mini Size',price:0,config:{miniSize:true},group:'other',free:true});
+ items.push({id:'normalSize',name:'Normal Size',price:0,config:{miniSize:false},group:'other',free:true});
  if(rareGranted)items.push({id:'favicon',name:'iLiam Icon Crown',price:0,config:{favicon:true},group:'exclusive',free:true});
  return items;
 }
 const dotOwned=item=>item.free||has(item.id);
 const dotActive=item=>item.group==='other'?Boolean(appearance.miniSize)===(item.id==='miniSize'):item.isNone?(item.group==='hats'?!appearance.hat&&!appearance.hatStyle:item.group==='eyewear'?!appearance.glasses&&!appearance.eyewearStyle:item.group==='extras'?!appearance.accessory:!appearance.favicon):item.group==='colors'?appearance.color===item.id:item.id==='favicon'?appearance.favicon===true:equipped(item.id);
 function dotTryOn(item){
- if(!item||dotActive(item))return {...appearance};
+ if(!item||(dotActive(item)&&dotOwned(item)))return {...appearance};
  const id=item.id,slot=slotFor(id),next={...appearance};
  if(item.isNone){if(item.group==='hats')Object.assign(next,{hat:false,hatStyle:''});else if(item.group==='eyewear')Object.assign(next,{glasses:false,eyewearStyle:''});else if(item.group==='extras')next.accessory='';else if(item.group==='exclusive')next.favicon=false;return next;}
  if(item.group==='other')next.miniSize=id==='miniSize';
