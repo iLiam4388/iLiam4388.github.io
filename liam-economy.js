@@ -671,7 +671,7 @@ function dotTryOn(item){
  return next;
 }
 function dotAction(item){
- if(!dotOwned(item))return buy(item.id,item.price);
+ if(!dotOwned(item))return buy(item.id,item.price,dotTryOn(item));
  if(item.isNone)return equip(dotTryOn(item));
  if(item.group==='colors')return equip({color:item.id});
  if(item.id==='favicon')return equip({favicon:!appearance.favicon,...(!appearance.favicon?{accessory:'',hat:false,hatStyle:''}:{})});
@@ -746,7 +746,7 @@ function renderProfileStudio(){
  const name=element('strong',profileDisplay.name||'Display Name',preview.gradient?'lc-preview-gradient':'');const handle=element('span',profileDisplay.handle||'@username',preview.username?'lc-blue-name':'');
  handle.classList.add('username');live.append(picture,name,handle);profileClasses(live,preview);styleCosmeticProfile(live,preview);stage.append(live);
  const label=element('div','','lc-avatar-selection');label.append(element('strong',selected?.name||'Select an item'));
- if(selected){const active=styleActive(selected),owned=selected.free||has(selected.id);label.append(element('span',active?'Equipped':owned?'Owned':selected.price+' LC · Preview','lc-avatar-state'));if(!owned){const action=button('Unlock · '+selected.price+' LC',()=>buy(selected.id,selected.price),busy||!wallet||!canAfford(selected.price));action.classList.add('lc-avatar-action');label.append(action);}}
+ if(selected){const active=styleActive(selected),owned=selected.free||has(selected.id);label.append(element('span',active?'Equipped':owned?'Owned':selected.price+' LC · Preview','lc-avatar-state'));if(!owned){const action=button('Unlock · '+selected.price+' LC',()=>buy(selected.id,selected.price,styleChange(selected.id)),busy||!wallet||!canAfford(selected.price));action.classList.add('lc-avatar-action');label.append(action);}}
  const strip=element('div','','lc-avatar-strip');strip.setAttribute('aria-label','Available profile cosmetics');
  for(const item of visible){const b=button('',()=>{styleScroll=strip.scrollLeft;styleSelection=item.id;if((item.free||has(item.id))&&!styleActive(item))equip(item.isNone?styleNone(item.group):styleChange(item.id));else customize()},busy||!wallet);b.className='lc-avatar-option';b.setAttribute('aria-pressed',String(selected?.id===item.id));b.setAttribute('aria-label',item.name+', '+(styleActive(item)?'equipped':item.free||has(item.id)?'owned':item.price+' LC'));const thumb=element('span','','lc-avatar-thumb lc-profile-thumb');if(item.isNone)thumb.textContent='∅';else{const img=element('img');img.alt='';thumbnail(item.id,item.config).then(src=>img.src=src).catch(()=>{});thumb.append(img);}b.append(thumb,element('span',item.name,'lc-avatar-item-name'),element('span',styleActive(item)?'Equipped':item.free||has(item.id)?'Owned':item.price+' LC','lc-avatar-item-price'));strip.append(b);}
  strip.addEventListener('scroll',()=>{styleScroll=strip.scrollLeft},{passive:true});
@@ -854,7 +854,7 @@ function customize(){
 }
 function render(){apply();shop();customize();}
 async function operate(fn){if(busy||!user)return;const g=generation;busy=true;error='';render();try{await fn()}catch(e){if(g===generation)error=e.message||String(e)}finally{if(g===generation){busy=false;render()}}}
-async function buy(id,price){if(!confirm('Purchase '+catalog.find(x=>x[0]===id)[1]+' for '+(rareGranted?'∞ LC (no deduction)':price+' LC')+'?'))return;return operate(async()=>{const uid=user.uid,ref=doc(db,'liamWallets',uid),profileRef=doc(db,'profiles',uid);await runTransaction(db,async tx=>{const profile=await tx.get(profileRef),s=await tx.get(ref),w=s.data(),unlimited=profile.data()?.idotFaviconGranted===true;if(!w||w.owned.includes(id))throw Error('Already owned or unavailable.');if(!unlimited&&w.balance<price)throw Error('Not enough Liam Coins.');tx.update(ref,{balance:unlimited?w.balance:w.balance-price,owned:[...w.owned,id],action:id,postId:''})})})}
+async function buy(id,price,autoEquip=null){if(!confirm('Purchase '+catalog.find(x=>x[0]===id)[1]+' for '+(rareGranted?'∞ LC (no deduction)':price+' LC')+'?'))return;return operate(async()=>{const uid=user.uid,ref=doc(db,'liamWallets',uid),profileRef=doc(db,'profiles',uid);await runTransaction(db,async tx=>{const profile=await tx.get(profileRef),s=await tx.get(ref),w=s.data(),unlimited=profile.data()?.idotFaviconGranted===true;if(!w||w.owned.includes(id))throw Error('Already owned or unavailable.');if(!unlimited&&w.balance<price)throw Error('Not enough Liam Coins.');tx.update(ref,{balance:unlimited?w.balance:w.balance-price,owned:[...w.owned,id],action:id,postId:''})});if(autoEquip){const next={...appearance,...autoEquip};delete next.ownerTagGranted;if(!rareGranted)delete next.favicon;await updateDoc(profileRef,{liamAppearance:next});}})}
 async function equip(changes){return operate(async()=>{const next={...appearance,...changes};delete next.ownerTagGranted;if(!rareGranted){if(next.favicon===true)throw Error('This exclusive item has not been granted to your account.');delete next.favicon;}await updateDoc(doc(db,'profiles',user.uid),{liamAppearance:next})})}
 async function claim(id,amount,knownPostId=''){return operate(async()=>{
  const uid=user.uid;let postId=knownPostId;
