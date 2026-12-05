@@ -246,8 +246,9 @@ service cloud.firestore {
     }
     function lcAppearance(uid) {
       let c = request.resource.data.liamAppearance;
-      return c is map && c.keys().hasOnly(['avatar','color','glasses','hat','follower','frame','gradient','username','cursor','texture','tag','favicon','cursorStyle','themeStyle','buddyStyle','accessory','borderStyle','nameStyle','handleStyle','profileEffect','bannerStyle','eyewearStyle','hatStyle','avatarColor','tagStyle'])
+      return c is map && c.keys().hasOnly(['avatar','color','glasses','hat','follower','frame','gradient','username','cursor','texture','tag','favicon','cursorStyle','themeStyle','buddyStyle','accessory','borderStyle','nameStyle','handleStyle','profileEffect','bannerStyle','eyewearStyle','hatStyle','avatarColor','tagStyle','miniSize'])
         && c.keys().hasAll(['avatar','color','glasses','hat','follower','frame','gradient','username','cursor','texture','tag'])
+        && c.get('miniSize', false) is bool
         && c.avatar is bool
         && (c.color == 'blue' || (c.color in ['purple','green','gold','dotRed','dotOrange','dotPink','dotTeal','dotNavy','dotLavender','dotWhite','dotBlack'] && lcOwn(uid,c.color)))
         && c.glasses is bool && (!c.glasses || lcOwn(uid,'glasses'))
