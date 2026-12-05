@@ -101,7 +101,7 @@ export const expansion=[
  ],
  [
   "cursorDot",
-  "Mini iDot Cursor",
+  "Green iDot Cursor",
   600,
   "Cursors",
   "Legendary",
