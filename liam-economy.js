@@ -638,7 +638,7 @@ function shop(){
  if(has(id)){if(id==='wallpaper')card.append(button('Download PNG',async()=>{const a=element('a');a.download='idot-wallpaper.png';a.href=await png(id,appearance,1920,1080);a.click()}));else if(group==='Downloads'){card.append(button('Download PNG pack',()=>downloadPack(id),busy));}else {card.append(button(equipped(id)?'Equipped · Turn off':'Owned · Equip',()=>switchItem(id),busy));if(id==='follower'){const a=element('a','Customize your iDot in Community');a.href='community.html?customize=1';card.append(a)}}}else card.append(button(wallet&&!canAfford(price)?'Not enough LC':'Buy',()=>buy(id,price),!wallet||busy||!canAfford(price)));if(canFeature)card.append(button(featured.products.includes(id)?'Unfeature':'Feature',()=>toggleFeatured('products',id).catch(e=>{error=e.message;render()}),busy));(highlighted?highlightGrid:grid).append(card)}if(highlightGrid.childElementCount){const section=element('section','','lc-featured-section');section.setAttribute('aria-labelledby','lc-featured-products-title');const heading=element('h2','Featured Items','lc-featured-heading');heading.id='lc-featured-products-title';section.append(heading,highlightGrid);store.append(section)}if(grid.childElementCount||!highlightGrid.childElementCount)store.append(grid);
 }
 // Compact avatar editor: catalog, ownership and transaction logic remain shared.
-let dotCategory='colors',dotSelection='',dotScroll=0;
+let dotCategory='colors',dotOtherCategory='sizes',dotSelection='',dotScroll=0;
 const dotCategories=[
  ['colors','Colors','<circle cx="12" cy="12" r="9"/><ellipse cx="9" cy="11" rx="1.2" ry="2"/><ellipse cx="15" cy="11" rx="1.2" ry="2"/><path d="M9 16q3 2 6 0"/>'],
  ['hats','Hats','<path d="M5 13Q5 5 12 5t7 8M3 13h18v3H3z"/><circle cx="12" cy="4" r="1.4"/>'],
@@ -648,7 +648,8 @@ const dotCategories=[
  ['exclusive','Exclusive','<path d="m3 7 4 4 5-7 5 7 4-4-2 11H5zM5 21h14"/>']
 ];
 function dotGroup(id){
- if(['miniSize','dotGiant','dotSleepy','dotHappy'].includes(id))return 'other';
+ if(['miniSize','dotGiant'].includes(id))return 'sizes';
+ if(['dotSleepy','dotHappy'].includes(id))return 'expressions';
  const slot=slotFor(id);
  if(id==='blue'||['purple','green','gold'].includes(id)||slot==='color')return 'colors';
  if(id==='hat'||['accCap','accSleep','accTop','accPirate','accCrown'].includes(id)||slot==='hatStyle')return 'hats';
@@ -657,18 +658,19 @@ function dotGroup(id){
 }
 function dotItems(){
  const items=[{id:'blue',name:'Classic Blue',price:0,config:{color:'blue'},group:'colors',free:true},...catalog.filter(r=>r[3]==='iDot'&&!storeIds.has(r[0])).map(([id,name,price,group,desc,config])=>({id,name,price,config,group:dotGroup(id)}))];
- for(const group of ['hats','eyewear','extras','other','exclusive'])items.unshift({id:'none-'+group,name:'None',price:0,config:{},group,free:true,isNone:true});
- items.push({id:'normalSize',name:'Normal Size',price:0,config:{miniSize:false},group:'other',free:true});
+ for(const group of ['hats','eyewear','extras','expressions','exclusive'])items.unshift({id:'none-'+group,name:'None',price:0,config:{},group,free:true,isNone:true});
+ items.unshift({id:'normalSize',name:'None (Normal Size)',price:0,config:{miniSize:false,dotGiant:false},group:'sizes',free:true,isNone:true});
  if(rareGranted)items.push({id:'favicon',name:'iLiam Icon Crown',price:0,config:{favicon:true},group:'exclusive',free:true});
  return items;
 }
 const dotOwned=item=>item.free||has(item.id);
-const dotActive=item=>item.group==='other'?item.isNone?!appearance.miniSize&&!appearance.dotGiant&&!appearance.dotSleepy&&!appearance.dotHappy:item.id==='normalSize'?!appearance.miniSize&&!appearance.dotGiant:Boolean(appearance[item.id]):item.isNone?(item.group==='hats'?!appearance.hat&&!appearance.hatStyle:item.group==='eyewear'?!appearance.glasses&&!appearance.eyewearStyle:item.group==='extras'?!appearance.accessory:!appearance.favicon):item.group==='colors'?appearance.color===item.id:item.id==='favicon'?appearance.favicon===true:equipped(item.id);
-function dotTryOn(item){
- if(!item||(dotActive(item)&&dotOwned(item)&&!['dotSleepy','dotHappy'].includes(item.id)))return {...appearance};
+const dotActive=item=>item.group==='sizes'?(item.isNone?!appearance.miniSize&&!appearance.dotGiant:Boolean(appearance[item.id])):item.group==='expressions'?(item.isNone?!appearance.dotSleepy&&!appearance.dotHappy:Boolean(appearance[item.id])):item.isNone?(item.group==='hats'?!appearance.hat&&!appearance.hatStyle:item.group==='eyewear'?!appearance.glasses&&!appearance.eyewearStyle:item.group==='extras'?!appearance.accessory:!appearance.favicon):item.group==='colors'?appearance.color===item.id:item.id==='favicon'?appearance.favicon===true:equipped(item.id);
+function dotTryOn(item,toggleExpression=false){
+ if(!item||(dotActive(item)&&dotOwned(item)&&!(toggleExpression&&item.group==='expressions'&&!item.isNone)))return {...appearance};
  const id=item.id,slot=slotFor(id),next={...appearance};
- if(item.isNone){if(item.group==='hats')Object.assign(next,{hat:false,hatStyle:''});else if(item.group==='eyewear')Object.assign(next,{glasses:false,eyewearStyle:''});else if(item.group==='extras')next.accessory='';else if(item.group==='exclusive')next.favicon=false;else if(item.group==='other')Object.assign(next,{miniSize:false,dotGiant:false,dotSleepy:false,dotHappy:false});return next;}
- if(item.group==='other'){if(['normalSize','miniSize','dotGiant'].includes(id)){next.miniSize=id==='miniSize';next.dotGiant=id==='dotGiant';}else next[id]=!appearance[id];}
+ if(item.isNone){if(item.group==='hats')Object.assign(next,{hat:false,hatStyle:''});else if(item.group==='eyewear')Object.assign(next,{glasses:false,eyewearStyle:''});else if(item.group==='extras')next.accessory='';else if(item.group==='exclusive')next.favicon=false;else if(item.group==='sizes')Object.assign(next,{miniSize:false,dotGiant:false});else if(item.group==='expressions')Object.assign(next,{dotSleepy:false,dotHappy:false});return next;}
+ if(item.group==='sizes'){next.miniSize=id==='miniSize';next.dotGiant=id==='dotGiant';}
+ else if(item.group==='expressions')next[id]=!appearance[id];
  else if(item.group==='colors')next.color=id;
  else if(id==='favicon'){Object.assign(next,{favicon:true,accessory:'',hat:false,hatStyle:''});}
  else if(id==='hat'){Object.assign(next,{hat:true,accessory:'',hatStyle:'',favicon:false});}
@@ -681,7 +683,7 @@ function dotTryOn(item){
 function dotAction(item){
  if(!dotOwned(item))return buy(item.id,item.price,dotTryOn(item));
  if(item.isNone)return equip(dotTryOn(item));
- if(item.group==='other')return equip(dotTryOn(item));
+ if(item.group==='sizes'||item.group==='expressions')return equip(dotTryOn(item,true));
  if(item.group==='colors')return equip({color:item.id});
  if(item.id==='favicon')return equip({favicon:!appearance.favicon,...(!appearance.favicon?{accessory:'',hat:false,hatStyle:''}:{})});
  return switchItem(item.id);
@@ -699,7 +701,8 @@ function itemActionLabel(item,owned,active){return item.isNone?(active?'None sel
 function renderDotStudio(){
  const items=dotItems(),categories=dotCategories.filter(c=>c[0]!=='exclusive'||items.some(i=>i.group==='exclusive'&&!i.isNone&&dotOwned(i)));
  if(!categories.some(c=>c[0]===dotCategory)){dotCategory='colors';dotSelection='';dotScroll=0;}
- const visible=items.filter(i=>i.group===dotCategory);
+ const activeGroup=dotCategory==='other'?dotOtherCategory:dotCategory;
+ const visible=items.filter(i=>i.group===activeGroup);
  const selected=visible.find(i=>i.id===dotSelection)||visible.find(dotActive)||null;
  const studio=element('section','','lc-avatar-studio');studio.setAttribute('aria-label','iDot customization editor');
  const top=element('div','','lc-avatar-top');top.append(element('strong','iDot Studio'),element('span',wallet?balanceLabel():'Loading…','lc-studio-coins'));
@@ -708,7 +711,7 @@ function renderDotStudio(){
  const avatar=button(appearance.avatar?'Profile picture: On':'Use as profile picture',()=>equip({avatar:!appearance.avatar}),busy||!wallet);avatar.className='lc-button lc-avatar-use';avatar.setAttribute('aria-pressed',String(appearance.avatar));stage.append(avatar);
  const label=element('div','','lc-avatar-selection');const title=element('strong',selected?.name||'Select an item');label.append(title);
  if(selected){const active=dotActive(selected),owned=dotOwned(selected);const state=active?'Equipped':owned?'Owned':selected.price+' LC · Preview';label.append(element('span',state,'lc-avatar-state'));if(!owned){const action=button('Unlock · '+selected.price+' LC',()=>dotAction(selected),busy||!wallet||!canAfford(selected.price));action.classList.add('lc-avatar-action');label.append(action);}}
- const strip=element('div','','lc-avatar-strip');strip.setAttribute('aria-label','Available '+dotCategory);
+ const strip=element('div','','lc-avatar-strip');strip.setAttribute('aria-label','Available '+activeGroup);
  for(const item of visible){
   const b=button('',()=>{dotScroll=strip.scrollLeft;dotSelection=item.id;if(dotOwned(item)&&(!dotActive(item)||['dotSleepy','dotHappy'].includes(item.id)))dotAction(item);else customize()},busy||!wallet);b.className='lc-avatar-option';b.setAttribute('aria-pressed',String(selected?.id===item.id));b.setAttribute('aria-label',item.name+', '+(dotOwned(item)?dotActive(item)?'equipped':'owned':item.price+' LC'));
   const thumb=element('span','','lc-avatar-thumb');thumb.innerHTML=dotSVG(item.group==='colors'?{color:item.id}:item.config);b.append(thumb,element('span',item.name,'lc-avatar-item-name'),element('span',dotActive(item)?'Equipped':dotOwned(item)?'Owned':item.price+' LC','lc-avatar-item-price'));strip.append(b);
@@ -716,7 +719,13 @@ function renderDotStudio(){
  strip.addEventListener('scroll',()=>{dotScroll=strip.scrollLeft},{passive:true});
  const nav=element('div','','lc-avatar-categories');nav.setAttribute('aria-label','iDot accessory categories');
  for(const [id,name,icon] of categories){const b=button('',()=>{dotCategory=id;dotSelection='';dotScroll=0;customize()});b.className='lc-avatar-category';b.setAttribute('aria-pressed',String(dotCategory===id));b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icon+'</svg>';b.append(element('span',name));nav.append(b);}
- studio.append(top,stage,label,scrollableChoices(strip),nav);custom.append(studio);strip.scrollLeft=dotScroll;
+ studio.append(top,stage);
+ if(dotCategory==='other'){
+  const subnav=element('div','','lc-avatar-categories');subnav.setAttribute('aria-label','Other customization subcategories');
+  for(const [id,name] of [['sizes','Sizes'],['expressions','Facial Expressions']]){const b=button(name,()=>{dotOtherCategory=id;dotSelection='';dotScroll=0;customize()});b.className='lc-avatar-category';b.setAttribute('aria-pressed',String(dotOtherCategory===id));subnav.append(b);}
+  studio.append(subnav);
+ }
+ studio.append(label,scrollableChoices(strip),nav);custom.append(studio);strip.scrollLeft=dotScroll;
 }
 let profileDisplay={};
 let styleCategory='banners',styleSelection='',styleScroll=0;
@@ -923,7 +932,7 @@ async function autoAchievements(){
 }
 
 onAuthStateChanged(auth,async current=>{
- const g=++generation;stops.forEach(s=>s());stops=[];user=current;canFeature=false;autoPosts=null;chestState={};chestLoaded=false;chestBusy=false;rewardBaseline=null;toastRoot.replaceChildren();dismissChestCelebration();hideChests();clearTimeout(dailyTimer);clearTimeout(autoTimer);wallet=null;messageCount=0;rareGranted=false;profileCreatedAt=null;achievementFilter='All';profileTab='idot';dotCategory='colors';dotSelection='';dotScroll=0;styleCategory='banners';styleSelection='';styleScroll=0;profileDisplay={};appearance={...defaultAppearance};busy=false;error='';render();if(!current)return;
+ const g=++generation;stops.forEach(s=>s());stops=[];user=current;canFeature=false;autoPosts=null;chestState={};chestLoaded=false;chestBusy=false;rewardBaseline=null;toastRoot.replaceChildren();dismissChestCelebration();hideChests();clearTimeout(dailyTimer);clearTimeout(autoTimer);wallet=null;messageCount=0;rareGranted=false;profileCreatedAt=null;achievementFilter='All';profileTab='idot';dotCategory='colors';dotOtherCategory='sizes';dotSelection='';dotScroll=0;styleCategory='banners';styleSelection='';styleScroll=0;profileDisplay={};appearance={...defaultAppearance};busy=false;error='';render();if(!current)return;
  isFeaturedAdmin(current.uid).then(ok=>{if(g===generation){canFeature=ok;shop()}}).catch(()=>{});
  const profileRef=doc(db,'profiles',current.uid),ref=doc(db,'liamWallets',current.uid);
  stops.push(onSnapshot(doc(db,'liamRewardChests',current.uid),ss=>{if(g===generation){chestState=ss.data()||{};chestLoaded=true;updateChests()}},()=>{if(g===generation){chestLoaded=false;updateChests()}}));
