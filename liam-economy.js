@@ -657,17 +657,17 @@ function dotGroup(id){
 }
 function dotItems(){
  const items=[{id:'blue',name:'Classic Blue',price:0,config:{color:'blue'},group:'colors',free:true},...catalog.filter(r=>r[3]==='iDot'&&!storeIds.has(r[0])).map(([id,name,price,group,desc,config])=>({id,name,price,config,group:dotGroup(id)}))];
- for(const group of ['hats','eyewear','extras','exclusive'])items.unshift({id:'none-'+group,name:'None',price:0,config:{},group,free:true,isNone:true});
+ for(const group of ['hats','eyewear','extras','other','exclusive'])items.unshift({id:'none-'+group,name:'None',price:0,config:{},group,free:true,isNone:true});
  items.push({id:'normalSize',name:'Normal Size',price:0,config:{miniSize:false},group:'other',free:true});
  if(rareGranted)items.push({id:'favicon',name:'iLiam Icon Crown',price:0,config:{favicon:true},group:'exclusive',free:true});
  return items;
 }
 const dotOwned=item=>item.free||has(item.id);
-const dotActive=item=>item.group==='other'?item.id==='normalSize'?!appearance.miniSize&&!appearance.dotGiant:Boolean(appearance[item.id]):item.isNone?(item.group==='hats'?!appearance.hat&&!appearance.hatStyle:item.group==='eyewear'?!appearance.glasses&&!appearance.eyewearStyle:item.group==='extras'?!appearance.accessory:!appearance.favicon):item.group==='colors'?appearance.color===item.id:item.id==='favicon'?appearance.favicon===true:equipped(item.id);
+const dotActive=item=>item.group==='other'?item.isNone?!appearance.miniSize&&!appearance.dotGiant&&!appearance.dotSleepy&&!appearance.dotHappy:item.id==='normalSize'?!appearance.miniSize&&!appearance.dotGiant:Boolean(appearance[item.id]):item.isNone?(item.group==='hats'?!appearance.hat&&!appearance.hatStyle:item.group==='eyewear'?!appearance.glasses&&!appearance.eyewearStyle:item.group==='extras'?!appearance.accessory:!appearance.favicon):item.group==='colors'?appearance.color===item.id:item.id==='favicon'?appearance.favicon===true:equipped(item.id);
 function dotTryOn(item){
  if(!item||(dotActive(item)&&dotOwned(item)&&!['dotSleepy','dotHappy'].includes(item.id)))return {...appearance};
  const id=item.id,slot=slotFor(id),next={...appearance};
- if(item.isNone){if(item.group==='hats')Object.assign(next,{hat:false,hatStyle:''});else if(item.group==='eyewear')Object.assign(next,{glasses:false,eyewearStyle:''});else if(item.group==='extras')next.accessory='';else if(item.group==='exclusive')next.favicon=false;return next;}
+ if(item.isNone){if(item.group==='hats')Object.assign(next,{hat:false,hatStyle:''});else if(item.group==='eyewear')Object.assign(next,{glasses:false,eyewearStyle:''});else if(item.group==='extras')next.accessory='';else if(item.group==='exclusive')next.favicon=false;else if(item.group==='other')Object.assign(next,{miniSize:false,dotGiant:false,dotSleepy:false,dotHappy:false});return next;}
  if(item.group==='other'){if(['normalSize','miniSize','dotGiant'].includes(id)){next.miniSize=id==='miniSize';next.dotGiant=id==='dotGiant';}else next[id]=!appearance[id];}
  else if(item.group==='colors')next.color=id;
  else if(id==='favicon'){Object.assign(next,{favicon:true,accessory:'',hat:false,hatStyle:''});}
