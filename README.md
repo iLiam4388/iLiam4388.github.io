@@ -60,30 +60,11 @@ The studio is a static HTML/CSS/JavaScript application using Three.js. There is 
 
 2D Rider uses Canvas 2D without a WebGL dependency. Build and transform shapes, merging metaballs, and text; animate transform keyframes; preview rigid bodies, deformable soft bodies, and bounded liquid particles; upload fonts; convert text to polygon meshes or metaballs; save/reopen projects; and export PNG images. Full-screen touch drawers keep editing tools reachable on watch-sized displays while larger screens show side panels beside the canvas. Font uploads stay local to the browser.
 
-### Local development and checks
+### Local development
 
 Serve the repository with `python -m http.server 8000`, then visit `http://localhost:8000/3d-rider.html`.
 
-Run the project-format, import validation, and history checks with:
-
-```sh
-node --test tests/*.test.mjs
-```
-
-For browser regression checks, install Python Playwright and Chromium, start the local server, and run:
-
-```sh
-python tests/rider-browser.py
-python tests/rider-features-browser.py
-python tests/rider-responsive-browser.py
-python tests/rider-2d-browser.py
-python tests/rider-modeling-browser.py
-python tests/rider-integration-browser.py
-python tests/rider-mesh-export-browser.py
-```
-
-The browser checks cover existing modeling workflows, mesh component selection/editing, actual keyframe interpolation, playback/reset, rigid/soft physics, distinct metaball geometry, font upload, text conversion, exports, persistence, and responsive controls. The mesh/export check additionally needs Pillow and FFmpeg/ffprobe to decode GIF and MP4 files and verify their timing, frames, cancellation, and preview restoration. `RIDER_TEST_URL` and `RIDER_BROWSER_PATH` can override the server URL and browser executable. Unit tests cover validation, history, fixed-step animation/physics, and liquid interactions.
-
+The standalone Rider regression test scripts have been removed from the active tree as part of the repository cleanup. They remain recoverable from [the preceding commit](https://github.com/iLiam4388/iLiam4388.github.io/tree/2edd372b21c3b9ed4c3c99dae29605cdca47adcb/tests).
 
 ## Community legacy posts and automatic message retention
 
