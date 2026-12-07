@@ -1,0 +1,61 @@
+name: Copy iLiam source to private R2
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iliam-r2-source-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      AWS_DEFAULT_REGION: auto
+      AWS_EC2_METADATA_DISABLED: 'true'
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_ENDPOINT R2_BUCKET; do
+            if [[ -z "${!key}" ]]; then echo "::error::Missing configuration: $key"; exit 1; fi
+          done
+          [[ "$R2_ENDPOINT" =~ ^https://[a-f0-9]+\.r2\.cloudflarestorage\.com$ ]] || { echo "::error::Invalid R2 endpoint"; exit 1; }
+          aws --version
+      - name: Copy all tracked files and verify round trip
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$(mktemp -d)"
+          restore="$(mktemp -d)"
+          trap 'rm -rf "$stage" "$restore"' EXIT
+          python3 - "$stage" <<'PY'
+          import pathlib, shutil, subprocess, sys
+          dest = pathlib.Path(sys.argv[1])
+          for entry in subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0"):
+              if not entry: continue
+              path = pathlib.Path(entry.decode())
+              if not path.is_file() or path.is_symlink():
+                  raise RuntimeError(f"Unsupported tracked entry: {path}")
+              target = dest / path
+              target.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(path, target)
+          PY
+          prefix="s3://$R2_BUCKET/snapshots/$GITHUB_SHA"
+          aws s3 cp "$stage/" "$prefix/files/" --recursive --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          aws s3 cp "$prefix/files/" "$restore/" --recursive --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          diff -qr "$stage" "$restore"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/verified-commit.txt"
+          aws s3 cp "$RUNNER_TEMP/verified-commit.txt" "$prefix/verified-commit.txt" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          echo "Verified all $(find "$stage" -type f | wc -l) tracked files at snapshots/$GITHUB_SHA/files/" >> "$GITHUB_STEP_SUMMARY"
