@@ -48,3 +48,5 @@ body.pc-open{overflow:hidden}
 #iliam-public-chat .pc-composer.is-compact .pc-tool{padding:9px;min-width:36px}
 #iliam-public-chat .pc-message .cm-attachment{max-width:min(100%,540px);margin:7px 0}
 #iliam-public-chat .pc-composer.is-compact #pc-send{padding:8px}
+
+.pc-unread-badge{display:inline-flex;align-items:center;justify-content:center;background:#d91e36;color:white;border-radius:999px;min-width:20px;height:20px;padding:0 5px;font-size:12px;font-weight:700}.pc-unread-badge[hidden],.pc-unread-show[hidden]{display:none!important}.pc-unread-show{align-self:center;margin:5px}.pc-unread-message{border-left:3px solid #ef4444}

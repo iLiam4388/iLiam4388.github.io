@@ -13,6 +13,7 @@ if(launcher){
  root.innerHTML=`
  <div class="pc-shell" role="dialog" aria-modal="true" aria-label="iLiam Public Chat">
   <header class="pc-header"><h2>iLiam Public Chat</h2><button type="button" id="pc-close" class="pc-btn">✕ Close</button></header>
+  <button type="button" id="pc-unread-show" class="pc-btn pc-unread-show" hidden>Show unread messages</button>
   <div class="pc-history" id="pc-history" role="log" aria-live="polite"><p class="pc-info">Sign in to join Public Chat.</p></div>
   <div id="pc-reply-preview" class="pc-reply-preview" hidden><div><strong id="pc-reply-title"></strong><span id="pc-reply-quote"></span></div><button type="button" class="pc-btn" id="pc-cancel-reply">✕</button></div>
   <form id="pc-form" class="pc-composer">
@@ -36,6 +37,12 @@ if(launcher){
  document.body.append(root);
  const $=id=>root.querySelector("#"+id);
  let user=null,profile=null,stop=null,reply=null,knownProfiles=new Map(),lastSent=0,session=0,seenMessages=new Map();
+ const badge=document.createElement("span");badge.className="pc-unread-badge";badge.hidden=true;launcher.append(" ",badge);
+ let unread=new Set(),readIds=new Set(),initialized=false,unreadOnly=false;
+ const readKey=()=> "iliam-public-read:"+user?.uid;
+ function updateUnread(){badge.hidden=!unread.size;badge.textContent=String(unread.size);badge.setAttribute("aria-label",unread.size+" unread messages");$("pc-unread-show").hidden=!unread.size&&!unreadOnly;$("pc-unread-show").textContent=unreadOnly?"Show all messages":"Show unread messages ("+unread.size+")";}
+ function markRead(){for(const id of seenMessages.keys())readIds.add(id);try{localStorage.setItem(readKey(),JSON.stringify([...readIds].slice(-500)));}catch{}unread.clear();updateUnread();}
+ $("pc-unread-show").onclick=()=>{if(unreadOnly){unreadOnly=false;markRead();draw();return;}unreadOnly=true;draw();updateUnread();$("pc-history").scrollTop=0;};
  const status=t=>{$("pc-status").textContent=t||"";};
  const name=p=>p?.nickname||p?.username||"iLiam user";
  const safeUrl=s=>{try{const u=new URL(s);return ["https:","http:"].includes(u.protocol)?u.href:null;}catch{return null;}};
@@ -121,10 +128,10 @@ const publicAttachments=[],publicChips=document.createElement("div");publicChips
  function draw(){
   const area=$("pc-history"),atBottom=area.scrollHeight-area.scrollTop-area.clientHeight<110;
   area.replaceChildren();
-  const entries=[...seenMessages.values()];
+  const entries=[...seenMessages.values()].filter(m=>!unreadOnly||unread.has(m.id));
   if(!entries.length){const empty=document.createElement("p");empty.className="pc-info";empty.textContent="No messages yet. Start the conversation!";area.append(empty);}
   for(const m of entries){
-   const line=document.createElement("article");line.className="pc-message";line.dataset.messageId=m.id;
+   const line=document.createElement("article");line.className="pc-message";line.dataset.messageId=m.id;if(unread.has(m.id))line.classList.add("pc-unread-message");
    line.append(avatar(m.uid));
    const body=document.createElement("div");body.className="pc-message-body";
    const head=document.createElement("div");head.className="pc-message-head";
@@ -162,32 +169,22 @@ const publicAttachments=[],publicChips=document.createElement("div");publicChips
  }
  async function open(){
   if(!user||!profile)return alert("Sign in to iLiam Community first.");
-  root.hidden=false;document.body.classList.add("pc-open");
-  if(stop)return;
-  const active=++session;status("Connecting to Public Chat…");
-  try{$("pc-history").dataset.admin=(await getDoc(doc(db,"admins",user.uid))).exists()?"yes":"no";}
-  catch{$("pc-history").dataset.admin="no";}
+  root.hidden=false;document.body.classList.add("pc-open");unreadOnly=false;for(const uid of new Set([...seenMessages.values()].map(m=>m.uid)))loadProfile(uid,session);draw();updateUnread();
+  try{$("pc-history").dataset.admin=(await getDoc(doc(db,"admins",user.uid))).exists()?"yes":"no";}catch{$("pc-history").dataset.admin="no";}
+ }
+ function subscribe(){
+  if(stop)stop();const active=++session;
   stop=onSnapshot(query(collection(db,"publicChatMessages"),orderBy("createdAt","desc"),limit(100)),snap=>{
    if(active!==session)return;
    seenMessages=new Map(snap.docs.slice().reverse().map(d=>[d.id,{id:d.id,...d.data()}]));
-   for(const uid of new Set([...seenMessages.values()].map(m=>m.uid)))loadProfile(uid,active);
-   draw();status("");
+   if(!initialized&&!snap.metadata.fromCache){initialized=true;if(!readIds.size){for(const id of seenMessages.keys())readIds.add(id);try{localStorage.setItem(readKey(),JSON.stringify([...readIds]));}catch{}}}
+   unread=new Set([...seenMessages.values()].filter(m=>m.uid!==user?.uid&&!readIds.has(m.id)).map(m=>m.id));
+   updateUnread();if(!root.hidden){for(const uid of new Set([...seenMessages.values()].map(m=>m.uid)))loadProfile(uid,active);draw();status("");}
   },e=>status("Could not load Public Chat: "+e.message));
  }
  function close(){
-  root.hidden=true;document.body.classList.remove("pc-open");clearReply();
-  if(stop){stop();stop=null;}session++;seenMessages.clear();
+  if(!root.hidden)markRead();root.hidden=true;document.body.classList.remove("pc-open");clearReply();unreadOnly=false;updateUnread();
  }
- let lastResume=0;
- function resumePublicChat(){
-  if(root.hidden||document.hidden||!auth.currentUser)return;
-  const now=Date.now();if(now-lastResume<1500)return;lastResume=now;
-  if(stop){stop();stop=null;}
-  session++;seenMessages.clear();open();
- }
- document.addEventListener("visibilitychange",()=>{if(!document.hidden)resumePublicChat();});
- window.addEventListener("online",resumePublicChat);
- window.addEventListener("pageshow",event=>{if(event.persisted)resumePublicChat();});
  launcher.onclick=open;
  $("pc-close").onclick=close;
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!root.hidden){if(!$("pc-link-overlay").hidden)$("pc-link-overlay").hidden=true;else close();}});
@@ -217,10 +214,10 @@ const publicAttachments=[],publicChips=document.createElement("div");publicChips
   $("pc-link-overlay").hidden=true;field.focus();
  };
  onAuthStateChanged(auth,async current=>{
-  close();user=current;profile=null;knownProfiles.clear();launcher.disabled=true;
+  close();if(stop){stop();stop=null;}session++;seenMessages.clear();unread.clear();readIds.clear();initialized=false;user=current;profile=null;knownProfiles.clear();launcher.disabled=true;updateUnread();
   if(!current)return;
   try{const snap=await getDoc(doc(db,"profiles",current.uid));if(auth.currentUser?.uid!==current.uid||!snap.exists())return;
-   profile=snap.data();knownProfiles.set(current.uid,profile);launcher.disabled=false;
+   profile=snap.data();knownProfiles.set(current.uid,profile);launcher.disabled=false;try{readIds=new Set(JSON.parse(localStorage.getItem(readKey())||"[]"));}catch{}subscribe();
    $("pc-text").disabled=false;$("pc-send").disabled=false;
   }catch(e){console.warn("Public Chat sign-in:",e);}
  });
