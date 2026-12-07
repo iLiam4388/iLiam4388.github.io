@@ -178,7 +178,7 @@ async function aiBudget(uid,kind){
 const aiChats=uid=>db.collection('liamGptAccounts').doc(uid).collection('chats');
 const aiId=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{16,80}$/.test(s);
 const aiTitle=s=>typeof s==='string'&&s.trim()?s.trim().slice(0,80):'New conversation';
-function aiMeta(s){const d=s.data()||{};return {id:s.id,title:aiTitle(d.title),memory:typeof d.memory==='string'?d.memory:'',count:Number.isSafeInteger(d.count)?d.count:0,updatedAt:d.updatedAt?.toMillis?.()||0};}
+function aiMeta(s){const d=s.data()||{};return {id:s.id,title:aiTitle(d.title),memory:typeof d.memory==='string'?d.memory:'',count:Number.isSafeInteger(d.count)?d.count:0,updatedAt:d.updatedAt?.toMillis?.()||0,localImport:d.localImport===true};}
 const aiTurnId=i=>String(i).padStart(10,'0');
 function aiTurn(d){
  if(!d||typeof d.prompt!=='string'||!d.prompt.trim()||d.prompt.length>4000||typeof d.answer!=='string'||!d.answer.trim()||d.answer.length>80000)throw Error('Invalid conversation turn');
@@ -191,7 +191,7 @@ async function aiSaveTurn(ref,turn,expected){
   const n=d.count||0;
   if(n!==expected)throw Error('Conversation changed on another device');
   tx.create(ref.collection('turns').doc(aiTurnId(n)),{...turn,seq:n});
-  tx.update(ref,{count:n+1,updatedAt:FieldValue.serverTimestamp(),...(n===0&&d.title==='New conversation'?{title:aiTitle(turn.prompt)}:{})});
+  tx.update(ref,{count:n+1,localImport:false,updatedAt:FieldValue.serverTimestamp(),...(n===0&&d.title==='New conversation'?{title:aiTitle(turn.prompt)}:{})});
   return n;
  });
 }
@@ -230,7 +230,7 @@ app.post('/ai-test/chat-action',aiUser,async(req,res)=>{
    });
    return res.json({imported});
   }
-  const s=await ref.get();if(!s.exists||s.data().deleted)return res.status(404).json({error:'Conversation not found.'});
+  const s=await ref.get();if(!s.exists||(s.data().deleted&&action!=='delete'))return res.status(404).json({error:'Conversation not found.'});
   if(action==='get'){
    const all=await ref.collection('turns').orderBy('seq','asc').get();
    return res.json({chat:aiMeta(s),turns:all.docs.map(x=>x.data())});
