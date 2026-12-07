@@ -93,7 +93,7 @@ async function openverseStock(q,page=1){
  const items=data.results.flatMap(i=>{
   if(i.mature!==false||(Array.isArray(i.unstable__sensitivity)&&i.unstable__sensitivity.length>0)||!licenses[i.license]||stockBlocked([i.title,i.creator,...(Array.isArray(i.tags)?i.tags.map(t=>t?.name||''):[])].join(' ')))return [];
   const url=safeStockHttps(i.url),thumb=safeStockHttps(i.thumbnail),source=safeStockHttps(i.foreign_landing_url);
-  if(!url||!thumb||!source||Number(i.filesize)>MAX||!/^https:\/\/api\.openverse\.org\/v1\/images\/[a-f0-9-]+\/thumb\/(?:\?.*)?$/i.test(thumb))return [];
+  if(!url||!source||Number(i.filesize)>MAX)return [];
   if(i.filetype&&!/^(jpg|jpeg|png|webp|gif|avif|bmp|heic|heif)$/i.test(i.filetype))return [];
   return [{kind:'Image',url,thumb,title:String(i.title||'Stock image').slice(0,160),credit:[String(i.creator||'Unknown creator').slice(0,100),licenses[i.license]+(i.license_version?' '+i.license_version:''),source]}];
  });
@@ -206,7 +206,7 @@ function openStockPanel(kind,d,panel,add){
   for(const m of items){
    if(seen.has(m.url))continue;seen.add(m.url);added++;
    const b=btn('',async()=>{b.disabled=true;try{if(kind==='Video')await checkVideo(m);add({kind,url:m.url,credit:m.credit});}catch(e){status.textContent=e.message;}finally{b.disabled=false;}});
-   if(m.thumb||kind==='Video'){const slot=el('div',undefined,'cm-stock-thumb');b.append(slot);if(m.thumb){const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.src=m.thumb;img.onerror=()=>{if(kind==='Video'){img.remove();videoPreview(slot,m.url);}};slot.append(img);}else videoPreview(slot,m.url);}
+   if(m.thumb||m.url){const slot=el('div',undefined,'cm-stock-thumb');b.append(slot);if(kind==='Image'||m.thumb){const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';const candidates=[...new Set([m.thumb,m.url].filter(Boolean))];let attempt=0;img.onerror=()=>{if(kind==='Video'){img.remove();videoPreview(slot,m.url);return;}if(++attempt<candidates.length){img.src=candidates[attempt];return;}img.remove();slot.append(el('span','Preview unavailable — select to open'));};slot.append(img);img.src=candidates[0];}else videoPreview(slot,m.url);}
    b.append(el('span',m.title),el('small',m.credit[1]));results.append(b);
   }
   return added;
