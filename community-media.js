@@ -73,13 +73,7 @@ function stockMatches(q,tags){
 function originalStockURL(id){return new URL('./stock-safe/'+id+'.svg',import.meta.url).href;}
 function isOriginalStockURL(url){try{const u=new URL(url);return !u.search&&!u.hash&&(u.origin===new URL(import.meta.url).origin||u.origin==='https://iliam4388.github.io')&&ORIGINAL_STOCK.some(([id])=>u.pathname==='/stock-safe/'+id+'.svg');}catch{return false;}}
 async function rasterOriginal(blob){const u=URL.createObjectURL(blob),n=node('Image');try{await load(n,u,'Image');const c=document.createElement('canvas');c.width=640;c.height=360;c.getContext('2d').drawImage(n,0,0,640,360);return await new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('Image conversion failed')),'image/png'));}finally{URL.revokeObjectURL(u);}}
-const SITE_VIDEO_STOCK=[
- ['videos/golden-sphere.mp4','Golden Sphere Animation','animation 3d sphere art render technology'],
- ['videos/coke.mp4','PolyCoke Chaos','animation 3d funny drink simulation meme'],
- ['videos/greenscreen.mp4','Green Screen','green screen background effects video editing'],
- ['videos/cloth.mp4','Cloth Simulation','animation 3d cloth physics simulation science'],
- ['videos/jelly.mp4','Jelly','animation 3d jelly funny simulation']
-];
+const SITE_VIDEO_STOCK=[];
 function safeStockHttps(v){try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
 async function openverseStock(q,page=1){
  if(!q.trim()||stockBlocked(q))return {items:[],nextPage:null,query:q};
@@ -126,7 +120,7 @@ async function searchStock(kind,q){
  const prop=kind==='Image'?'imageinfo':'videoinfo',prefix=kind==='Image'?'ii':'vi';
  const p=new URLSearchParams({action:'query',format:'json',origin:'*',titles:[...approved.keys()].join('|'),prop});
  p.set(prefix+'prop','url|mime|size|timestamp|extmetadata');
- p.set(prefix+'urlwidth','320');
+ p.set(prefix+'urlwidth','320');if(kind==='Video')p.set('viprop','url|mime|size|timestamp|extmetadata|derivatives');
  p.set(prefix+'extmetadatafilter','Artist|LicenseShortName');
  try{
  const r=await fetch('https://commons.wikimedia.org/w/api.php?'+p,{credentials:'omit',signal:AbortSignal.timeout(7000)});
@@ -206,12 +200,13 @@ function openStockPanel(kind,d,panel,add){
   more.hidden=nextPage===null;more.disabled=busy;
   if(nextPage!==null&&!busy){more.textContent=emptyPages>=2?'Load more':'Load more';}
  }
+ function videoPreview(slot,url){const v=el('video');v.muted=true;v.playsInline=true;v.preload='metadata';v.src=url;v.style.width='100%';v.style.height='100%';v.style.objectFit='cover';slot.append(v);v.onloadeddata=()=>{try{v.currentTime=Math.min(1,v.duration/2);}catch{}};}
  function addItems(items){
   let added=0;
   for(const m of items){
    if(seen.has(m.url))continue;seen.add(m.url);added++;
    const b=btn('',async()=>{b.disabled=true;try{if(kind==='Video')await checkVideo(m);add({kind,url:m.url,credit:m.credit});}catch(e){status.textContent=e.message;}finally{b.disabled=false;}});
-   if(m.thumb){const slot=el('div',undefined,'cm-stock-thumb');thumbs.set(slot,m.thumb);b.append(slot);if(thumbObserver)thumbObserver.observe(slot);else showThumb(slot,true);}
+   if(m.thumb||kind==='Video'){const slot=el('div',undefined,'cm-stock-thumb');b.append(slot);if(m.thumb){const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.src=m.thumb;img.onerror=()=>{if(kind==='Video'){img.remove();videoPreview(slot,m.url);}};slot.append(img);}else videoPreview(slot,m.url);}
    b.append(el('span',m.title),el('small',m.credit[1]));results.append(b);
   }
   return added;

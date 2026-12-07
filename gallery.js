@@ -25,7 +25,7 @@
  let modulePromise;
  async function mediaModule(){
   if(!modulePromise)modulePromise=(async()=>{
-   const mod=await import('./community-media.js?v=22');
+   const mod=await import('./community-media.js?v=23');
    const {initializeApp,getApps,getApp}=await import('https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js');
    const {getAuth}=await import('https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js');
    const {getFirestore}=await import('https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js');
