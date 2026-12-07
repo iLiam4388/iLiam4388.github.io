@@ -64,7 +64,7 @@ app.use((req,res,next)=>{
  res.set('Access-Control-Allow-Origin',ORIGIN);res.set('Vary','Origin');res.set('Access-Control-Allow-Headers','Authorization, Content-Type');res.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.set('Cache-Control','no-store');
  if(req.method==='OPTIONS')return res.sendStatus(204);next();
 });
-app.use('/ai-test/generate',express.json({limit:'32kb'}));
+app.use('/ai-test/generate',express.json({limit:'64kb'}));
 app.use(express.json({limit:'8kb'}));
 async function tester(req,res,next){
  try{const token=(req.headers.authorization||'').match(/^Bearer (.+)$/)?.[1];if(!token)return res.status(401).json({error:'Sign in first'});
@@ -120,56 +120,88 @@ function aiClock(zone,now=new Date()){
 }
 function aiHistory(value){
  if(value===undefined)return [];
- if(!Array.isArray(value)||value.length>16||value.length%2)throw Error('Invalid conversation history.');
+ if(!Array.isArray(value)||value.length>32||value.length%2)throw Error('Invalid conversation history.');
  let bytes=0;
  return value.map((m,i)=>{
   const role=i%2?'assistant':'user';
-  if(m?.role!==role||typeof m.content!=='string'||!m.content.trim()||m.content.length>6000)throw Error('Invalid conversation history.');
-  bytes+=Buffer.byteLength(m.content,'utf8');if(bytes>12000)throw Error('Conversation context is too long.');
+  if(m?.role!==role||typeof m.content!=='string'||!m.content.trim()||m.content.length>16000)throw Error('Invalid conversation history.');
+  bytes+=Buffer.byteLength(m.content,'utf8');if(bytes>24000)throw Error('Conversation context is too long.');
   return {role,content:m.content};
  });
 }
 function aiSystem(clock){
- return 'You are LiamGPT, an experimental AI assistant for iLiam. The actual current date and time from the server are '+clock.date+', '+clock.time+' ('+clock.tz+'). Use these rather than guessing from training data or prior messages. Your underlying model is Llama 3.1 8B. You have no live web access. Be accurate and clear. Admit uncertainty, never invent facts, and explain limitations when necessary. Only use the messages in this conversation. You cannot access other conversations or memories, or inspect generated images. Keep answers concise enough to finish within your response limit. LiamGPT Pro is not currently available.';
+ return 'You are LiamGPT, an experimental AI assistant for iLiam. The actual current date and time from the server are '+clock.date+', '+clock.time+' ('+clock.tz+'). Use these rather than guessing from training data or prior messages. Your underlying model is GPT-OSS 20B. You have no live web access. Be accurate and clear. Admit uncertainty, never invent facts, and explain limitations when necessary. Only use the messages in this conversation. You cannot access other conversations or memories, or inspect generated images. Keep answers concise enough to finish within your response limit. LiamGPT Pro is not currently available.';
 }
 function aiDateQuestion(prompt){
  return /^(?:what(?:'s| is) (?:the (?:current )?date|today's date|the date today|the date right now)|what day (?:is it|is today)|(?:tell me|give me) (?:the (?:current )?date|today's date))\s*[?.!]*$/i.test(prompt.trim());
 }
 
-const aiLimits={text:10,image:3};
-let aiDay='',aiCounts={text:0,image:0},aiBusy=false;
-function aiBudget(){
- const day=new Date().toISOString().slice(0,10);
- if(day!==aiDay){aiDay=day;aiCounts={text:0,image:0};}
- return {text:Math.max(0,aiLimits.text-aiCounts.text),image:Math.max(0,aiLimits.image-aiCounts.image)};
+// Usage counters only, no prompts or responses in Firestore. Admin SDK bypasses client rules.
+const aiLimits={text:100,image:7},aiGlobal={text:802,image:51};
+const aiInflight=new Set();
+const aiDay=()=>new Date().toISOString().slice(0,10);
+async function aiUser(req,res,next){
+ try{
+  const token=(req.headers.authorization||'').match(/^Bearer (.+)$/)?.[1];
+  if(!token)return res.status(401).json({error:'Sign in to iLiam first.'});
+  const decoded=await auth.verifyIdToken(token,true);
+  if(!(await db.collection('profiles').doc(decoded.uid).get()).exists)return res.status(403).json({error:'Create an iLiam profile first.'});
+  req.uid=decoded.uid;next();
+ }catch{return res.status(401).json({error:'Sign-in could not be verified. Sign in again.'});}
 }
-app.get('/ai-test/status',tester,(req,res)=>res.json({configured:!!process.env.CLOUDFLARE_API_TOKEN&&/^[a-f0-9]{32}$/i.test(process.env.CLOUDFLARE_ACCOUNT_ID||''),remaining:aiBudget()}));
-app.post('/ai-test/generate',tester,async(req,res)=>{
+function aiRefs(uid){
+ const day=aiDay(),global=db.collection('liamAiDailyUsage').doc(day);
+ return [global,global.collection('users').doc(uid)];
+}
+function aiRemaining(g,u){
+ const count=(obj,k)=>Number.isSafeInteger(obj?.[k])&&obj[k]>=0?obj[k]:0;
+ return Object.fromEntries(['text','image'].map(k=>[k,Math.max(0,Math.min(aiLimits[k]-count(u,k),aiGlobal[k]-count(g,k)))]));
+}
+async function aiBudget(uid,kind){
+ const [global,user]=aiRefs(uid);
+ return db.runTransaction(async tx=>{
+  const [gs,us]=await Promise.all([tx.get(global),tx.get(user)]);
+  const g=gs.data()||{},u=us.data()||{},remaining=aiRemaining(g,u);
+  if(!kind||!remaining[kind])return {remaining,accepted:!kind};
+  tx.set(global,{[kind]:FieldValue.increment(1)},{merge:true});
+  tx.set(user,{[kind]:FieldValue.increment(1)},{merge:true});
+  remaining[kind]--;return {remaining,accepted:true};
+ });
+}
+app.get('/ai-test/status',aiUser,async(req,res)=>{
+ try{res.json({configured:!!process.env.CLOUDFLARE_API_TOKEN&&/^[a-f0-9]{32}$/i.test(process.env.CLOUDFLARE_ACCOUNT_ID||''),remaining:(await aiBudget(req.uid)).remaining,limits:aiLimits,model:'GPT-OSS 20B'});}
+ catch{return res.status(503).json({error:'AI usage service unavailable.'});}
+});
+app.post('/ai-test/generate',aiUser,async(req,res)=>{
  const kind=req.body?.kind,prompt=req.body?.prompt;
  if(!['text','image'].includes(kind)||typeof prompt!=='string'||!prompt.trim()||prompt.length>1000)return res.status(400).json({error:'Enter a prompt of 1–1000 characters.'});
  let history=[];try{if(kind==='text')history=aiHistory(req.body?.history);}catch(e){return res.status(400).json({error:e.message});}
- const clock=aiClock(req.body?.timezone);
- const id=process.env.CLOUDFLARE_ACCOUNT_ID||'',token=process.env.CLOUDFLARE_API_TOKEN||'';
+ const clock=aiClock(req.body?.timezone),id=process.env.CLOUDFLARE_ACCOUNT_ID||'',token=process.env.CLOUDFLARE_API_TOKEN||'';
  if(!token||!/^[a-f0-9]{32}$/i.test(id))return res.status(503).json({error:'AI not configured'});
- if(aiBusy)return res.status(429).json({error:'Another AI test is running. Try again when it finishes.'});
- if(!aiBudget()[kind])return res.status(429).json({error:'Sandbox daily test limit reached'});
- aiBusy=true;aiCounts[kind]++;
+ if(aiInflight.has(req.uid)||aiInflight.size>=3)return res.status(429).json({error:'AI is busy. Try again shortly.'});
+ aiInflight.add(req.uid);let remaining;
  try{
-  const model=kind==='text'?'@cf/meta/llama-3.1-8b-instruct':'@cf/black-forest-labs/flux-1-schnell';
-  if(kind==='text'&&aiDateQuestion(prompt))return res.json({kind,text:'Today is '+clock.date+' ('+clock.tz+').',remaining:aiBudget()});
-  const input=kind==='text'?{messages:[{role:'system',content:aiSystem(clock)},...history,{role:'user',content:prompt.trim()}],max_tokens:400}:{prompt:prompt.trim(),steps:4};
-  const response=await fetch('https://api.cloudflare.com/client/v4/accounts/'+id+'/ai/run/'+model,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(60000)});
+  const budget=await aiBudget(req.uid,kind);remaining=budget.remaining;
+  if(!budget.accepted)return res.status(429).json({error:'Daily personal or shared LiamGPT limit reached.',remaining});
+  if(kind==='text'&&aiDateQuestion(prompt))return res.json({kind,text:'Today is '+clock.date+' ('+clock.tz+').',remaining});
+  const base='https://api.cloudflare.com/client/v4/accounts/'+id+'/ai/';
+  const text=kind==='text';
+  const endpoint=text?'v1/chat/completions':'run/@cf/black-forest-labs/flux-1-schnell';
+  const input=text?{model:'@cf/openai/gpt-oss-20b',messages:[{role:'system',content:aiSystem(clock)},...history,{role:'user',content:prompt.trim()}],max_tokens:4096,reasoning_effort:'low'}:{prompt:prompt.trim(),steps:4};
+  const response=await fetch(base+endpoint,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(60000)});
   const data=await response.json().catch(()=>null);
-  if(!response.ok||data?.success===false)return res.status(response.status===429?429:502).json({error:response.status===429?'Cloudflare usage limit reached.':'Cloudflare AI request failed',remaining:aiBudget()});
-  if(kind==='text'){
-   if(typeof data?.result?.response!=='string'||!data.result.response.trim())throw Error('Empty response');
-   return res.json({kind,text:data.result.response,remaining:aiBudget()});
+  if(!response.ok||data?.success===false){console.warn('LiamGPT upstream HTTP',response.status);return res.status(response.status===429?429:502).json({error:response.status===429?'Cloudflare shared AI allowance or rate limit reached.':'AI provider unavailable. Try again later.',remaining});}
+  if(text){
+   const choice=data?.choices?.[0]||data?.result?.choices?.[0];
+   const answer=choice?.message?.content;
+   if(typeof answer!=='string'||!answer.trim())return res.status(502).json({error:'The model did not finish a visible answer. Try a shorter request.',remaining});
+   return res.json({kind,text:answer,limited:choice.finish_reason==='length',remaining});
   }
   const raw=data?.result?.image,b=typeof raw==='string'&&raw.length<8*1024*1024?Buffer.from(raw,'base64'):Buffer.alloc(0);
   if(b.length<100||b[0]!==255||b[1]!==216)throw Error('Invalid image');
-  return res.json({kind,image:b.toString('base64'),remaining:aiBudget()});
- }catch(e){return res.status(502).json({error:'AI generation failed or timed out.',remaining:aiBudget()});}
- finally{aiBusy=false;}
+  return res.json({kind,image:b.toString('base64'),remaining});
+ }catch(e){console.warn('LiamGPT request failed',e?.name||'Error');return res.status(502).json({error:'AI generation failed or timed out.',remaining});}
+ finally{aiInflight.delete(req.uid);}
 });
 
 app.listen(Number(process.env.PORT)||8080,'0.0.0.0',()=>console.log('iLiam sandbox checkout ready'));
