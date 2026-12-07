@@ -198,7 +198,7 @@ async function proAuthorize(req,res,next){
  const d=await auth.verifyIdToken(token,true);if(!validProUid(d.uid)||!(await db.collection('profiles').doc(d.uid).get()).exists)return res.status(403).json({error:'iLiam profile required'});req.uid=d.uid;next();}
  catch{return res.status(401).json({error:'Sign in again'});}
 }
-const proSummary=d=>({active:proEntitled(d),status:d?.status||'free',periodEnd:d?.periodEnd||0,cancelAtPeriodEnd:d?.cancelAtPeriodEnd===true,canManage:!!d?.customerId});
+const proSummary=d=>({active:proEntitled(d),status:d?.status||'free',periodEnd:d?.periodEnd||0,cancelAtPeriodEnd:d?.cancelAtPeriodEnd===true,canManage:!!d?.customerId&&!!d?.subscriptionId&&!['canceled','incomplete_expired'].includes(d?.status)});
 app.get('/pro/status',proAuthorize,async(req,res)=>{
  try{const d=(await proRef(req.uid).get()).data();res.json({...proSummary(d),checkoutEnabled:proEnabled()&&pilot.has(req.uid)});}
  catch{return res.status(503).json({error:'Subscription status unavailable'});}

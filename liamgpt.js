@@ -71,7 +71,7 @@ async function selectCloud(id){
 async function createCloud(account){const id=crypto.randomUUID(),data=await action(account,'create',id);return {...data.chat,messages:[]};}
 onAuthStateChanged(auth,async account=>{
  const id=++epoch;user=account;pro=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;$('prompt').value='';$('login').hidden=!!account;render();
- if(!account){$('status').textContent='Sign in to iLiam to start chatting.';return;}
+ if(!account){$('status').textContent='Sign in to iLiam to start chatting.';if(new URLSearchParams(location.search).get('upgrade')==='1')showUpgrade();return;}
  $('status').textContent='Syncing conversations…';
  let previous=null;try{previous=await load(account.uid);}catch(e){if(id===epoch)$('status').textContent='Could not open the local image cache.';}
  if(id!==epoch)return;
@@ -85,7 +85,7 @@ onAuthStateChanged(auth,async account=>{
   const c=preferred?await loadCloud(account,preferred.id):await createCloud(account);
   if(id!==epoch)return;install(c);loaded=true;render();
   await checkProReturn(account,id);if(id!==epoch)return;
-  const s=await api(account,'/ai-test/status');if(id!==epoch)return;remaining=s.remaining;limits=s.limits||limits;pro=s.pro===true;modelChoice=pro?'pro':'free';ready=s.configured;$('status').textContent=ready?'':'AI not configured.';
+  const s=await api(account,'/ai-test/status');if(id!==epoch)return;remaining=s.remaining;limits=s.limits||limits;pro=s.pro===true;modelChoice=pro?'pro':'free';ready=s.configured;$('status').textContent=ready?'':'AI not configured.';if(new URLSearchParams(location.search).get('upgrade')==='1')showUpgrade();
  }catch(e){if(id===epoch)$('status').textContent=e.message;}
  finally{if(id===epoch)update();}
 });
