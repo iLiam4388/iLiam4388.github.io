@@ -108,6 +108,40 @@ app.post('/checkout-status',tester,async(req,res)=>{
   res.json({sessionStatus:session.status,paid:!!order,verified:!!record&&record.uid===req.uid&&record.pack===order.id,credited:record?.uid===req.uid?record.credited||0:0});
  }catch{return res.status(503).json({error:'Test session status unavailable'})}
 });
+// Private, bounded AI pilot. Shares the existing sandbox tester authentication.
+const aiLimits={text:10,image:3};
+let aiDay='',aiCounts={text:0,image:0},aiBusy=false;
+function aiBudget(){
+ const day=new Date().toISOString().slice(0,10);
+ if(day!==aiDay){aiDay=day;aiCounts={text:0,image:0};}
+ return {text:Math.max(0,aiLimits.text-aiCounts.text),image:Math.max(0,aiLimits.image-aiCounts.image)};
+}
+app.get('/ai-test/status',tester,(req,res)=>res.json({configured:!!process.env.CLOUDFLARE_API_TOKEN&&/^[a-f0-9]{32}$/i.test(process.env.CLOUDFLARE_ACCOUNT_ID||''),remaining:aiBudget()}));
+app.post('/ai-test/generate',tester,async(req,res)=>{
+ const kind=req.body?.kind,prompt=req.body?.prompt;
+ if(!['text','image'].includes(kind)||typeof prompt!=='string'||!prompt.trim()||prompt.length>1000)return res.status(400).json({error:'Enter a prompt of 1–1000 characters.'});
+ const id=process.env.CLOUDFLARE_ACCOUNT_ID||'',token=process.env.CLOUDFLARE_API_TOKEN||'';
+ if(!token||!/^[a-f0-9]{32}$/i.test(id))return res.status(503).json({error:'AI not configured'});
+ if(aiBusy)return res.status(429).json({error:'Another AI test is running. Try again when it finishes.'});
+ if(!aiBudget()[kind])return res.status(429).json({error:'Sandbox daily test limit reached'});
+ aiBusy=true;aiCounts[kind]++;
+ try{
+  const model=kind==='text'?'@cf/meta/llama-3.1-8b-instruct':'@cf/black-forest-labs/flux-1-schnell';
+  const input=kind==='text'?{messages:[{role:'system',content:'You are iLiam AI, a helpful assistant. Answer clearly and safely.'},{role:'user',content:prompt.trim()}],max_tokens:400}:{prompt:prompt.trim(),steps:4};
+  const response=await fetch('https://api.cloudflare.com/client/v4/accounts/'+id+'/ai/run/'+model,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(60000)});
+  const data=await response.json().catch(()=>null);
+  if(!response.ok||data?.success===false)return res.status(response.status===429?429:502).json({error:response.status===429?'Cloudflare usage limit reached.':'Cloudflare AI request failed',remaining:aiBudget()});
+  if(kind==='text'){
+   if(typeof data?.result?.response!=='string'||!data.result.response.trim())throw Error('Empty response');
+   return res.json({kind,text:data.result.response,remaining:aiBudget()});
+  }
+  const raw=data?.result?.image,b=typeof raw==='string'&&raw.length<8*1024*1024?Buffer.from(raw,'base64'):Buffer.alloc(0);
+  if(b.length<100||b[0]!==255||b[1]!==216)throw Error('Invalid image');
+  return res.json({kind,image:b.toString('base64'),remaining:aiBudget()});
+ }catch(e){return res.status(502).json({error:'AI generation failed or timed out.',remaining:aiBudget()});}
+ finally{aiBusy=false;}
+});
+
 app.listen(Number(process.env.PORT)||8080,'0.0.0.0',()=>console.log('iLiam sandbox checkout ready'));
 
 
