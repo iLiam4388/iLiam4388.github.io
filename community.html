@@ -234,7 +234,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 </div>
 
 <script type="module">
-import {installAdmin} from './community-admin.js?v=nav-badges-2';
+import {installAdmin} from './community-admin.js?v=mini-admin-1';
 import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,configureLeonLibrary,installMediaViewer} from './community-media.js?v=27';
 import {dotAvatar,styleIdentity,appearanceForProfile} from "./idot-render.js?v=7";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
@@ -261,7 +261,7 @@ videoUrl=$("videoUrl"),savedPostsButton=$("savedPostsButton"),savedPostsModal=$(
 savedPostsList=$("savedPostsList"),closeSavedPostsButton=$("closeSavedPostsButton"),profileButton=$("profileButton"),closeProfileButton=$("closeProfileButton"),profilePictureInput=$("profilePictureInput"),profileSummary=$("profileSummary"),profileModalTitle=$("profileModalTitle"),accountActions=$("accountActions"),signOutButton=$("signOutButton"),deleteAccountButton=$("deleteAccountButton"),publicProfileModal=$("publicProfileModal"),closePublicProfileButton=$("closePublicProfileButton"),publicProfileTitle=$("publicProfileTitle"),publicProfileSummary=$("publicProfileSummary"),publicProfileActions=$("publicProfileActions"),publicProfilePostsTitle=$("publicProfilePostsTitle"),publicProfilePosts=$("publicProfilePosts"),authModal=$("authModal"),authTitle=$("authTitle"),loginTab=$("loginTab"),signupTab=$("signupTab"),authHint=$("authHint"),authUsernameInput=$("authUsernameInput"),authNicknameInput=$("authNicknameInput"),signupNicknameRow=$("signupNicknameRow"),authPasswordInput=$("authPasswordInput"),authConfirmPasswordInput=$("authConfirmPasswordInput"),confirmPasswordRow=$("confirmPasswordRow"),authSubmitButton=$("authSubmitButton"),authError=$("authError"),adminButton=$("adminButton"),adminModal=$("adminModal"),closeAdminButton=$("closeAdminButton"),deleteAllPostsButton=$("deleteAllPostsButton"),resetCommunityButton=$("resetCommunityButton"),adminError=$("adminError");
 const usernameLockHint=$("usernameLockHint");
 
-let currentUser=null,currentProfile=null,isAdmin=false,stopPostsListener=null,followedUids=new Set(),authMode="login",accountCreationInProgress=false;
+let currentUser=null,currentProfile=null,isAdmin=false,isMiniAdmin=false,stopMiniRole=null,stopPostsListener=null,followedUids=new Set(),authMode="login",accountCreationInProgress=false;
 configureLeonLibrary({db,getUser:()=>currentUser,getAdmin:()=>isAdmin});
 const postCache=new Map();
 const ACTIVE_POST_LIMIT=50, LEGACY_POST_LIMIT=200;
@@ -513,6 +513,8 @@ async function initializeSignedInUser(user){
  clearAvatarListeners();
  currentUser=user;
  isAdmin=(await getDoc(doc(db,"admins",user.uid))).exists();
+ stopMiniRole?.();isMiniAdmin=false;
+ stopMiniRole=onSnapshot(doc(db,'miniAdmins',user.uid),snap=>{if(currentUser?.uid!==user.uid)return;isMiniAdmin=snap.exists();if(currentProfile)listenForPosts();},()=>{isMiniAdmin=false;});
  setAdminButtonVisible(isAdmin);
  const snap=await getDoc(doc(db,"profiles",user.uid));
  if(!snap.exists())return false;
@@ -596,7 +598,7 @@ onAuthStateChanged(auth,async user=>{
    if(stopSavedPosts){stopSavedPosts();stopSavedPosts=null;}
    savedPostIds=new Set();
    clearAvatarListeners();
-   currentUser=null;currentProfile=null;isAdmin=false;postButton.disabled=true;setAdminButtonVisible(false);updatePostingGuidanceVisibility();
+   stopMiniRole?.();stopMiniRole=null;isMiniAdmin=false;currentUser=null;currentProfile=null;isAdmin=false;postButton.disabled=true;setAdminButtonVisible(false);updatePostingGuidanceVisibility();
    if(stopPostsListener){stopPostsListener();stopPostsListener=null}
    postsElement.innerHTML='<div class="empty">Log in or sign up to view the community.</div>';
    setStatus("Log in or create an account to join the community.");
@@ -786,8 +788,9 @@ function renderPost(p){
    <button class="small-btn comments-btn" type="button">💬 Comments</button>
    ${p.uid!==currentUser.uid?`<button class="small-btn follow-btn ${followedUids.has(p.uid)?"following":""}" type="button">${followedUids.has(p.uid)?"Following":"Follow"}</button>`:""}
    <span class="follower-count" data-user="${escapeHtml(p.uid)}">Followers: …</span>
-   ${isAdmin?`<button class="small-btn feature-btn" type="button">${p.featured?"Unfeature":"Feature"}</button>`:""}
-   ${isAdmin||p.uid===currentUser.uid?'<button class="small-btn danger delete-btn" type="button">Delete Post</button>':""}
+   ${isAdmin||(isMiniAdmin&&p.uid===currentUser.uid)?`<button class="small-btn feature-btn" type="button">${p.featured?"Unfeature":"Feature"}</button>`:""}
+   ${isMiniAdmin&&p.uid===currentUser.uid?'<button class="small-btn mini-edit-btn" type="button">Edit Post</button>':""}
+   ${isAdmin||isMiniAdmin||p.uid===currentUser.uid?'<button class="small-btn danger delete-btn" type="button">Delete Post</button>':""}
  </div>
  <div class="comments" hidden>
    <div class="comment-form">
@@ -832,8 +835,9 @@ function renderPost(p){
 
  article.querySelector(".comment-form button").onclick=()=>addComment(p.id,commentInput,null);
 
- if(isAdmin)article.querySelector(".feature-btn").onclick=()=>updateDoc(doc(db,"posts",p.id),{featured:!Boolean(p.featured)});
- if(isAdmin||p.uid===currentUser.uid)article.querySelector(".delete-btn").onclick=()=>deletePost(p.id);
+ const miniEdit=article.querySelector(".mini-edit-btn");if(miniEdit)miniEdit.onclick=async()=>{const value=prompt("Edit your post",p.text||"");if(value===null||!value.trim()||value.length>24000)return;try{await updateDoc(doc(db,"posts",p.id),{text:value});}catch(e){alert(e.message);}};
+ if(isAdmin||(isMiniAdmin&&p.uid===currentUser.uid))article.querySelector(".feature-btn").onclick=()=>updateDoc(doc(db,"posts",p.id),{featured:!Boolean(p.featured)});
+ if(isAdmin||isMiniAdmin||p.uid===currentUser.uid)article.querySelector(".delete-btn").onclick=()=>deletePost(p.id);
 
  postsElement.appendChild(article);
  adminControl.decorate(article,'posts/'+p.id);adminControl.badges();
