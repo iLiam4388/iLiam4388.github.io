@@ -17,6 +17,7 @@
       if (typeof target !== 'string' || !target.trim()) continue;
       const card = document.createElement('article');
       card.className = 'card';
+      if(!isStore)card.dataset.mediaKey=target;
       const mediaBox = document.createElement('div');
       mediaBox.className = 'media';
       const img = document.createElement('img');
@@ -83,6 +84,7 @@
       fragment.append(card);
     }
     grid.replaceChildren(fragment);
+    if(!isStore)import('./media-sizing.js?v=1').then(m=>m.installMediaSizing('downloads',[...grid.children])).catch(e=>console.warn('Media sizing unavailable',e));
     status.textContent = grid.children.length ? '' : 'No items yet.';
   } catch (error) {
     console.error('iLiam gallery error:', error);

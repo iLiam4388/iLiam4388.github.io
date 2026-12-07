@@ -9,10 +9,9 @@
  const caption=document.createElement('p');caption.className='gallery-source-description';
  grid.before(tabs,caption);
  const originals=[];
- if(!video){const featured=document.createElement('section');featured.hidden=true;featured.style.cssText='border:2px solid gold;border-radius:14px;padding:14px;margin:14px 0';tabs.before(featured);(async()=>{try{const {initializeApp,getApps,getApp}=await import('https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js');const {getFirestore,collection,onSnapshot}=await import('https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js');const {firebaseConfig}=await import('./firebase-config.js');const db=getFirestore(getApps().length?getApp():initializeApp(firebaseConfig));onSnapshot(collection(db,'featuredImages'),snap=>{featured.replaceChildren();featured.hidden=snap.empty;if(snap.empty)return;const h=document.createElement('h2');h.textContent='⭐ Featured Images';const cards=document.createElement('div');cards.className='grid';featured.append(h,cards);snap.forEach(d=>{const m=d.data();if(typeof m.url!=='string'||!/^https:\/\//i.test(m.url))return;const card=makeCard({image:m.url,title:m.title});if(card)cards.append(card);});},()=>{featured.hidden=true;});}catch(e){console.warn('Featured images unavailable',e);}})();}
  function makeCard(item){
   const path=item[key];if(typeof path!=='string'||!path.trim())return null;
-  const card=document.createElement('article');card.className='card';
+  const card=document.createElement('article');card.className='card';card.dataset.mediaKey=path;
   const mediaBox=document.createElement('div');mediaBox.className='media';
   const media=document.createElement(video?'video':'img');media.src=path;
   if(video){media.controls=true;media.preload='metadata';media.playsInline=true;}
@@ -63,5 +62,6 @@
   const items=await response.json();if(!Array.isArray(items))throw Error('Invalid gallery data');
   items.forEach(item=>{const card=item&&makeCard(item);if(card)originals.push(card);});
   setTab(0);
+  import('./media-sizing.js?v=1').then(m=>m.installMediaSizing(video?'videos':'photos',originals)).catch(e=>console.warn('Media sizing unavailable',e));
  }catch(e){status.textContent='Could not load '+source+'. Please refresh the page.';setTab(0);}
 })();
