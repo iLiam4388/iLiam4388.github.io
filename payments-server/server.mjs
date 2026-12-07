@@ -261,7 +261,8 @@ app.post('/ai-test/generate',aiUser,async(req,res)=>{
  const ref=aiChats(req.uid).doc(chatId);
  const clock=aiClock(req.body?.timezone),id=process.env.CLOUDFLARE_ACCOUNT_ID||'',token=process.env.CLOUDFLARE_API_TOKEN||'';
  if(!token||!/^[a-f0-9]{32}$/i.test(id))return res.status(503).json({error:'AI not configured'});
- if(aiInflight.has(req.uid)||aiInflight.size>=3)return res.status(429).json({error:'AI is busy. Try again shortly.'});
+ if(aiInflight.has(req.uid))return res.status(429).json({error:'Your account already has a request in progress. Try again shortly.'});
+ if(aiInflight.size>=3)return res.status(429).json({error:'LiamGPT is handling several accounts right now. Try again shortly.'});
  aiInflight.add(req.uid);let remaining;
  try{
   const context=await aiContext(ref);if(!context)return res.status(404).json({error:'Conversation not found. Refresh your chats.'});

@@ -3,11 +3,13 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmai
 import {getFirestore,doc,getDoc,setDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
 
-const mount=document.getElementById("iliam-account");
+let mount=document.getElementById("iliam-account");
+const floating=!mount;
+if(!mount){mount=document.createElement("div");mount.id="iliam-account";mount.className="account-floating";document.body.append(mount);}
 if(mount){
   const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
   const profileSvg='<svg aria-hidden="true" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.14em;flex:none"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>';
-  mount.innerHTML='<button class="account-button" type="button" id="iliam-account-toggle">'+profileSvg+' Sign in</button><div class="account-panel" id="iliam-account-panel" hidden><p id="iliam-account-label"></p><a href="community.html">Open Community profile</a><p></p><button id="iliam-account-signout" type="button">Sign out</button></div>';
+  mount.innerHTML='<button class="account-button" type="button" id="iliam-account-toggle">'+profileSvg+' Sign in</button><div class="account-panel" id="iliam-account-panel" hidden><p id="iliam-account-label"></p><a href="/community.html">Open Community profile</a><p></p><button id="iliam-account-signout" type="button">Sign out</button></div>';
   const button=mount.querySelector("#iliam-account-toggle");
   const menu=mount.querySelector("#iliam-account-panel");
   const label=mount.querySelector("#iliam-account-label");
@@ -39,19 +41,22 @@ if(mount){
     $("iliam-login-password").autocomplete=signup?"new-password":"current-password";
     $("iliam-login-error").textContent="";
   }
+  function open(){menu.hidden=true;overlay.hidden=false;$("iliam-login-username").focus();}
   function close(){overlay.hidden=true;$("iliam-login-error").textContent="";}
   function refreshButton(){
     const name=profile?(profile.nickname||profile.username):user?"Account setup":"Sign in";
     button.replaceChildren();
     button.insertAdjacentHTML("afterbegin",profileSvg);
     button.append(document.createTextNode(" "+name));
+    if(floating)mount.hidden=!!profile;
     label.textContent=profile?(profile.nickname||profile.username)+" · @"+profile.username:"Account";
   }
   button.onclick=()=>{
     if(profile)menu.hidden=!menu.hidden;
-    else{menu.hidden=true;overlay.hidden=false;$("iliam-login-username").focus();}
+    else open();
   };
   $("iliam-login-close").onclick=close;
+  document.getElementById("login")?.addEventListener("click",e=>{if(!user){e.preventDefault();open();}});
   overlay.onclick=e=>{if(e.target===overlay)close();};
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!overlay.hidden)close();});
   $("iliam-login-tab").onclick=()=>setMode("login");
@@ -65,12 +70,13 @@ if(mount){
       profile=snap.exists()?snap.data():null;
       refreshButton();
       if(profile)close();
-      else $("iliam-login-error").textContent="This account has no profile. Open Community to finish setup.";
+      else {setMode("signup");open();$("iliam-login-username").value=(current.email||"").split("@")[0];$("iliam-login-error").textContent="Finish setting up your account: enter your display name and password.";}
     }catch(e){$("iliam-login-error").textContent="Could not load profile: "+e.message;refreshButton();}
   }
   onAuthStateChanged(auth,async current=>{
     user=current;profile=null;refreshButton();
-    if(current&&!creating)await loadProfile(current);
+    if(!current){setMode("login");open();}
+    else if(!creating)await loadProfile(current);
   });
   $("iliam-login-form").onsubmit=async e=>{
     e.preventDefault();
@@ -88,11 +94,13 @@ if(mount){
       const email=username+"@users.iliam.app";
       if(mode==="signup"){
         creating=true;
-        const result=await createUserWithEmailAndPassword(auth,email,password);
+        const existing=auth.currentUser;
+        const result=existing?.email===email&&!profile?await signInWithEmailAndPassword(auth,email,password):await createUserWithEmailAndPassword(auth,email,password);
         await setDoc(doc(db,"profiles",result.user.uid),{
           username,nickname,photoURL:"",createdAt:serverTimestamp()
         });
         creating=false;user=result.user;await loadProfile(result.user);
+        if(profile&&/\/liamgpt\.html$/i.test(location.pathname)){location.reload();return;}
       }else await signInWithEmailAndPassword(auth,email,password);
       $("iliam-login-password").value="";$("iliam-login-confirm").value="";
     }catch(ex){

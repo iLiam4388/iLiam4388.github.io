@@ -70,8 +70,8 @@ async function selectCloud(id){
 }
 async function createCloud(account){const id=crypto.randomUUID(),data=await action(account,'create',id);return {...data.chat,messages:[]};}
 onAuthStateChanged(auth,async account=>{
- const id=++epoch;user=account;pro=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;$('prompt').value='';$('login').hidden=!!account;render();
- if(!account){$('status').textContent='Sign in to iLiam to start chatting.';if(new URLSearchParams(location.search).get('upgrade')==='1')showUpgrade();return;}
+ const id=++epoch;user=account;mode='auto';pro=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;$('prompt').value='';$('login').hidden=!!account;setMode('auto');render();
+ if(!account){$('status').textContent='Sign in to iLiam to start chatting.';return;}
  $('status').textContent='Syncing conversations…';
  let previous=null;try{previous=await load(account.uid);}catch(e){if(id===epoch)$('status').textContent='Could not open the local image cache.';}
  if(id!==epoch)return;
@@ -79,7 +79,7 @@ onAuthStateChanged(auth,async account=>{
  if(!localCache.length){try{const old=JSON.parse(sessionStorage.getItem('liamgpt-lab-chat-v2:'+account.uid)||'[]');if(Array.isArray(old)&&old.length&&old.length%2===0&&old.every((m,i)=>m?.role===(i%2?'assistant':'user')&&typeof m.content==='string')){const key='liamgpt-lab-import-id:'+account.uid;let chatId=sessionStorage.getItem(key);if(!chatId){chatId=crypto.randomUUID();sessionStorage.setItem(key,chatId);}localCache.push({id:chatId,title:'AI Lab conversation',messages:old.map(m=>({role:m.role,text:m.content}))});}}catch{}}
  try{
   let list=await reloadList(account);if(id!==epoch)return;
-  try{await migrate(account,list,()=>id===epoch);list=await reloadList(account);}catch(e){if(id===epoch)$('status').textContent='Chat import interrupted. Your local chats are preserved. Refresh to retry.';return;}
+  try{await migrate(account,list,()=>id===epoch);list=await reloadList(account);}catch(e){if(id!==epoch)return;console.warn('Local chat import interrupted; using cloud conversations',e);}
   if(id!==epoch)return;chats=list;
   const preferred=chats.find(c=>c.id===previous?.active)||chats[0];
   const c=preferred?await loadCloud(account,preferred.id):await createCloud(account);

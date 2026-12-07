@@ -24,3 +24,5 @@
 #iliam-login-overlay .login-error{min-height:20px;font-size:13px;line-height:1.4;color:#ffc2d3}
 #iliam-login-overlay .login-hint{font-size:12px;color:#a8c5d5;line-height:1.5}
 @media(max-width:520px){#iliam-account .account-button{padding:9px 11px;font-size:13px}#iliam-login-overlay .login-card{padding:18px}}
+
+#iliam-account.account-floating{position:fixed;right:14px;bottom:14px;z-index:1000}#iliam-account.account-floating[hidden],#iliam-login-overlay [hidden]{display:none!important}#iliam-account.account-floating .account-panel{top:auto;bottom:calc(100% + 10px)}
