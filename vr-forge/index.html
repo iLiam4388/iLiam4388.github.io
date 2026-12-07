@@ -9,6 +9,7 @@
 @media(max-width:700px){#ui{padding:8px}header,.tools,footer{padding:8px}button{padding:7px 8px;font-size:12px}footer{font-size:11px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+<link rel="stylesheet" href="/account-widget.css?v=20261207-2">
 </head>
 <body>
 <div id="ui"><header><div><h1>VR Forge <span style="color:#7ee5ee">/ iLiam</span></h1><small>Spatial modeling studio · experimental</small></div><button id="enter" disabled>Checking VR…</button></header>
@@ -128,5 +129,6 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 add('Cube',true);updateTools();say('Ready — select a shape or grab the cube');checkVR();window.forgeReady=true;
 renderer.setAnimationLoop((time,frame)=>{if(frame&&renderer.xr.isPresenting)updateXR(frame);else orbit.update();if(expires&&time>expires){expires=0;const s=mode+' · '+objects.length+' model'+(objects.length===1?'':'s');info.textContent=s;drawLabel(panelStatus,s,'#a0edff',true)}renderer.render(scene,camera)});
 </script>
+<script type="module" src="/account-widget.js?v=20261207-2"></script>
 </body>
 </html>
