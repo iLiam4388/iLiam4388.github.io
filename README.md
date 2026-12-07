@@ -11,7 +11,14 @@ Welcome to the source code for my personal website!
 - 🎥 Videos
 - 📥 Downloads
 - 🛒 Store
+- [LiamGPT (iLiam AI)](https://iliam4388.github.io/liamgpt.html) — AI chat, image generation, automatic mode selection, and account-synced conversations
 - ⭐ GitHub-powered reviews with Giscus
+
+## LiamGPT
+
+LiamGPT uses GPT-OSS 20B for chat and FLUX.1 Schnell for image generation through Cloudflare Workers AI. Auto mode chooses between text and image generation; manual modes are also available. Firebase stores account-specific conversations, conversation-only memory and daily usage counters. Generated image files stay on the generating device.
+
+LiamGPT Pro is a planned $5/month subscription with GPT-OSS 120B and higher personal allowances. The subscription interface and backend are staged; live purchases are not yet enabled. Both plans remain subject to shared platform and provider capacity.
 
 ## Built With
 
@@ -23,7 +30,7 @@ Welcome to the source code for my personal website!
 
 ## About
 
-This website is where I share my projects, downloads, videos, photos, and other things I'm working on.
+This website is where I share my projects, downloads, videos, photos, and other things I'm working on. It also includes LiamGPT, iLiam's built-in AI assistant.
 
 Feel free to look around and leave a review!
 
