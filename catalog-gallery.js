@@ -23,7 +23,9 @@
       img.src = item.image;
       img.alt = item.title;
       img.loading = 'lazy';
-      mediaBox.append(img);
+      img.decoding = 'async';
+      if (!isStore) { const open = document.createElement('a'); open.href = item.image; open.target = '_blank'; open.rel = 'noopener noreferrer'; open.className = 'catalog-preview-link'; open.title = 'Open original preview'; open.append(img); mediaBox.append(open); }
+      if (isStore) mediaBox.append(img);
       const title = document.createElement('div');
       title.className = 'file-name';
       title.textContent = item.title;
