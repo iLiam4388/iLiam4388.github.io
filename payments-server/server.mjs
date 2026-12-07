@@ -109,3 +109,31 @@ app.post('/checkout-status',tester,async(req,res)=>{
  }catch{return res.status(503).json({error:'Test session status unavailable'})}
 });
 app.listen(Number(process.env.PORT)||8080,'0.0.0.0',()=>console.log('iLiam sandbox checkout ready'));
+
+
+// Opt-in, fixed-prompt sandbox diagnostics. No public endpoint or credential logging.
+async function cloudflareSmokeTest(){
+ if(process.env.CLOUDFLARE_AI_SMOKE_TEST!=='1')return;
+ const id=process.env.CLOUDFLARE_ACCOUNT_ID||'',token=process.env.CLOUDFLARE_API_TOKEN||'';
+ if(!/^[a-f0-9]{32}$/i.test(id)||!token){console.log('[iLiam AI smoke] Missing or invalid configuration');return;}
+ async function run(model,input){
+  const response=await fetch('https://api.cloudflare.com/client/v4/accounts/'+id+'/ai/run/'+model,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(60000)});
+  const data=await response.json().catch(()=>null);
+  const codes=Array.isArray(data?.errors)?data.errors.map(e=>Number(e.code)).filter(Number.isFinite):[];
+  if(!response.ok||data?.success===false)throw new Error('HTTP '+response.status+'; codes '+codes.join(','));
+  return data?.result;
+ }
+ try{
+  const r=await run('@cf/meta/llama-3.1-8b-instruct',{prompt:'Reply with exactly: Hello, iLiam!',max_tokens:24});
+  if(typeof r?.response!=='string'||!r.response.trim())throw new Error('Empty text response');
+  console.log('[iLiam AI smoke] TEXT PASS: '+JSON.stringify(r.response.slice(0,160)));
+ }catch(e){console.log('[iLiam AI smoke] TEXT FAIL: '+(e.message.startsWith('HTTP ')?e.message:e.name));}
+ try{
+  const r=await run('@cf/black-forest-labs/flux-1-schnell',{prompt:'A simple blue sphere on a white background, clean studio product photograph',steps:4});
+  const b=typeof r?.image==='string'?Buffer.from(r.image,'base64'):Buffer.alloc(0);
+  if(b.length<100||b[0]!==255||b[1]!==216)throw new Error('Invalid JPEG');
+  console.log('[iLiam AI smoke] IMAGE PASS: valid JPEG header, '+b.length+' bytes');
+ }catch(e){console.log('[iLiam AI smoke] IMAGE FAIL: '+(e.message.startsWith('HTTP ')?e.message:e.name));}
+ console.log('[iLiam AI smoke] FINISHED');
+}
+void cloudflareSmokeTest();
