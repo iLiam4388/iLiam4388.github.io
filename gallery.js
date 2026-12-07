@@ -7,7 +7,7 @@
  const tabs=document.createElement('nav');tabs.className='gallery-tabs';tabs.setAttribute('aria-label','Media sources');
  const browse=document.createElement('button');browse.type='button';browse.className='gallery-browse';browse.hidden=true;
  const caption=document.createElement('p');caption.className='gallery-source-description';
- grid.before(tabs,caption,browse);
+ grid.before(tabs,caption);
  const originals=[];
  function makeCard(item){
   const path=item[key];if(typeof path!=='string'||!path.trim())return null;
@@ -25,40 +25,38 @@
  let modulePromise;
  async function mediaModule(){
   if(!modulePromise)modulePromise=(async()=>{
-   const mod=await import('./community-media.js?v=21');
+   const mod=await import('./community-media.js?v=22');
    const {initializeApp,getApps,getApp}=await import('https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js');
    const {getAuth}=await import('https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js');
    const {getFirestore}=await import('https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js');
    const {firebaseConfig}=await import('./firebase-config.js');
    const app=getApps().length?getApp():initializeApp(firebaseConfig);
-   const auth=getAuth(app);mod.configureLeonLibrary({db:getFirestore(app),getUser:()=>auth.currentUser,getAdmin:()=>false});
+   const auth=getAuth(app);await auth.authStateReady();mod.configureLeonLibrary({db:getFirestore(app),getUser:()=>auth.currentUser,getAdmin:()=>false});
    mod.installMediaViewer();return mod;
   })();
   return modulePromise;
  }
- let selected=0;
- async function openBrowser(){
-  try{
-   const mod=await mediaModule(),source=selected===1?'stock':'library';
-   mod.openMediaPicker(kind,m=>{
-    grid.replaceChildren();
-    const item=document.createElement('article');item.className='gallery-selection';
-    const view=document.createElement('div');view.className='cm-attachment';view.dataset.cmMedia=JSON.stringify(m);
-    item.append(view);grid.append(item);
-    status.textContent='Selected '+kind.toLowerCase()+'. Download to save it to this device when prompted.';
-   },source);
-  }catch(e){status.textContent='Could not open media browser: '+e.message;}
- }
- browse.onclick=openBrowser;
- function setTab(index){
-  selected=index;
+ let selected=0,dispose=null,revision=0;
+ async function setTab(index){
+  const rev=++revision;selected=index;dispose?.();dispose=null;
   [...tabs.children].forEach((b,i)=>{b.setAttribute('aria-current',i===index?'page':'false');b.classList.toggle('active',i===index);});
-  if(index===0){browse.hidden=true;caption.textContent='Official iLiam '+(video?'videos':'photos')+'.';grid.replaceChildren(...originals);status.textContent=originals.length?'':'No items yet.';return;}
-  grid.replaceChildren();browse.hidden=false;browse.textContent='Browse '+labels[index];
-  caption.textContent=index===1?'Search curated stock '+(video?'video clips':'images and photos')+'. Select one to preview or download.':'Browse approved community '+(video?'videos':'images')+'. Select a file to download into your browser cache.';
-  status.textContent='Select “'+browse.textContent+'” to explore '+labels[index]+'.';
+  grid.classList.toggle('gallery-external',index!==0);
+  if(index===0){caption.textContent='Official iLiam '+(video?'videos':'photos')+'.';grid.replaceChildren(...originals);status.textContent=originals.length?'':'No items yet.';return;}
+  caption.textContent=index===1?'Explore stock '+(video?'videos':'images')+'.':'Explore media shared by the iLiam community.';
+  grid.replaceChildren();status.textContent='Loading…';
+  const panel=document.createElement('section');panel.className='gallery-inline-browser';grid.append(panel);
+  try{
+   const mod=await mediaModule();if(rev!==revision)return;
+   status.textContent='';
+   dispose=mod.mountGalleryBrowser(kind,panel,index===1?'stock':'library',m=>{
+    const preview=document.createElement('div');preview.className='gallery-inline-preview';
+    const close=document.createElement('button');close.type='button';close.textContent='Close preview';close.onclick=()=>preview.remove();
+    const view=document.createElement('div');view.className='cm-attachment';view.dataset.cmMedia=JSON.stringify(m);
+    preview.append(close,view);panel.querySelector('.gallery-inline-preview')?.remove();panel.prepend(preview);preview.scrollIntoView({block:'nearest'});
+   });
+  }catch(e){if(rev===revision)status.textContent='Could not load media: '+e.message;}
  }
- labels.forEach((label,i)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>{setTab(i);if(i!==0)openBrowser();};tabs.append(button);});
+ labels.forEach((label,i)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>setTab(i);tabs.append(button);});
  try{
   const response=await fetch(source,{cache:'no-cache'});if(!response.ok)throw Error(source+' HTTP '+response.status);
   const items=await response.json();if(!Array.isArray(items))throw Error('Invalid gallery data');

@@ -97,8 +97,8 @@ export function openLeonLibrary(d,panel,add,isBlocked,kind='Image'){
  function confirmRemove(){return confirm('Remove this '+noun+'? Existing posts referencing it will no longer be able to download it.');}
  function browse(mode){
   const id=clear(),field=el('input'),grid=el('div',undefined,'cm-results'),more=button('Load more',load);let cursor=null,busy=false,done=false;
-  field.placeholder='Filter loaded '+plural+' by title';field.maxLength=80;
-  const cards=[];field.oninput=()=>{const q=field.value.trim().toLowerCase(),blocked=isBlocked(q);for(const [card,title] of cards)card.hidden=blocked||!title.toLowerCase().includes(q);status.textContent=blocked?'This search is blocked by SafeSearch.':'';};
+  field.placeholder='Search '+plural+' by title';field.maxLength=80;
+  const cards=[];field.oninput=()=>{const q=field.value.trim().toLowerCase(),blocked=isBlocked(q);for(const [card,title] of cards)card.hidden=blocked||!title.toLowerCase().includes(q);status.textContent=blocked?'This search is blocked by SafeSearch.':'';if(!blocked&&q&&!done&&!busy)load();};
   if(mode==='public')content.append(field);
   content.append(grid,more);
   async function load(){
@@ -127,7 +127,7 @@ export function openLeonLibrary(d,panel,add,isBlocked,kind='Image'){
       }
       card.append(button(mode==='review'?'Reject':'Withdraw',async()=>{if(!confirm('Remove this pending upload?'))return;try{await removeMedia(db,item.ref,data,video);browse(mode);}catch(e){fail(e,id);}}));
      }
-     cards.push([card,title]);grid.append(card);
+     cards.push([card,title]);card.hidden=mode==='public'&&(isBlocked(field.value)||!title.toLowerCase().includes(field.value.trim().toLowerCase()));grid.append(card);
     }
     if(snap.docs.length)cursor=snap.docs[snap.docs.length-1];done=snap.size<PAGE;more.hidden=done;status.textContent=cards.length?'':done?'No '+plural+' yet.':'Load more to see additional '+plural+'.';
    }catch(e){fail(e,id);}finally{busy=false;more.disabled=false;}

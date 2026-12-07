@@ -2,7 +2,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,collection,doc,getDoc,getDocs,setDoc,addDoc,deleteDoc,updateDoc,onSnapshot,query,where,orderBy,limit,serverTimestamp,writeBatch,getDocsFromServer,increment} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
-import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,installMediaViewer} from "./community-media.js?v=21";
+import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,installMediaViewer} from "./community-media.js?v=22";
 
 // Messages is separate from Community posts and from the Calls screen.
 // Conversation membership is checked by Firestore Rules on every read/write.
@@ -24,7 +24,7 @@ if(launcher){
  '<button class="im-btn" id="im-link" type="button" disabled title="Insert clickable link" aria-label="Insert link">🔗 <span class="media-label">Link</span></button>',
  '<button class="im-btn" id="im-image" type="button" disabled aria-label="Add image" title="Add image"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m21 16-6-6L5 21"/></svg><span class="media-label">Image</span></button>',
  '<button class="im-btn" id="im-attach-video" type="button" disabled aria-label="Add video" title="Add video"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 8 6 4-6 4z"/></svg><span class="media-label">Video</span></button>',
- '<button class="im-btn" id="im-sketch" type="button" disabled aria-label="Draw sketch" title="Draw sketch">✏️ <span class="media-label">Sketch</span></button>',
+ '<button class="im-btn" id="im-sketch" type="button" disabled aria-label="Draw sketch" title="Draw sketch"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15z"/><path d="M12 20h8"/></svg> <span class="media-label">Sketch</span></button>',
  '<button class="im-btn primary" id="im-send" type="submit" disabled>Send</button></form></section></div>',
  '</div></section>',
  '<section class="im-modal" id="im-media-modal" hidden><div class="im-panel" role="dialog" aria-modal="true" aria-label="Add media"><div class="im-actions"><h3 id="im-media-title">Add media</h3><button type="button" class="im-btn" id="im-media-close">Close</button></div><input id="im-media-url" type="url" class="im-search" placeholder="Paste media address"><div class="im-actions"><button type="button" class="im-btn primary" id="im-media-insert">Insert</button></div><p id="im-media-error" class="im-status"></p></div></section>',

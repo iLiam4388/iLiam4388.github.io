@@ -2,7 +2,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,collection,doc,getDoc,addDoc,deleteDoc,onSnapshot,query,orderBy,limit,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
-import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,installMediaViewer} from "./community-media.js?v=21";
+import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,installMediaViewer} from "./community-media.js?v=22";
 
 const launcher=document.getElementById("iliam-public-chat-button");
 if(launcher){
@@ -18,7 +18,7 @@ if(launcher){
   <form id="pc-form" class="pc-composer">
    <button type="button" class="pc-btn pc-tool" id="pc-link" aria-label="Insert link" title="Insert link">🔗 <span class="media-label">Link</span></button>
    <button type="button" class="pc-btn pc-tool" id="pc-image" aria-label="Add image" title="Add image"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m21 16-6-6L5 21"/></svg><span class="media-label">Image</span></button><button type="button" class="pc-btn pc-tool" id="pc-video" aria-label="Add video" title="Add video"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 8 6 4-6 4z"/></svg><span class="media-label">Video</span></button>
-   <button type="button" class="pc-btn pc-tool" id="pc-sketch" aria-label="Draw sketch" title="Draw sketch">✏️ <span class="media-label">Sketch</span></button>
+   <button type="button" class="pc-btn pc-tool" id="pc-sketch" aria-label="Draw sketch" title="Draw sketch"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15z"/><path d="M12 20h8"/></svg> <span class="media-label">Sketch</span></button>
    <input id="pc-text" maxlength="2000" aria-label="Public message" placeholder="Type a public message..." disabled>
    <button type="submit" class="pc-btn pc-primary" id="pc-send" disabled>Send</button>
   </form>
