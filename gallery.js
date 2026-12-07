@@ -9,6 +9,7 @@
  const caption=document.createElement('p');caption.className='gallery-source-description';
  grid.before(tabs,caption);
  const originals=[];
+ if(!video){const featured=document.createElement('section');featured.hidden=true;featured.style.cssText='border:2px solid gold;border-radius:14px;padding:14px;margin:14px 0';tabs.before(featured);(async()=>{try{const {initializeApp,getApps,getApp}=await import('https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js');const {getFirestore,collection,onSnapshot}=await import('https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js');const {firebaseConfig}=await import('./firebase-config.js');const db=getFirestore(getApps().length?getApp():initializeApp(firebaseConfig));onSnapshot(collection(db,'featuredImages'),snap=>{featured.replaceChildren();featured.hidden=snap.empty;if(snap.empty)return;const h=document.createElement('h2');h.textContent='⭐ Featured Images';const cards=document.createElement('div');cards.className='grid';featured.append(h,cards);snap.forEach(d=>{const m=d.data();if(typeof m.url!=='string'||!/^https:\/\//i.test(m.url))return;const card=makeCard({image:m.url,title:m.title});if(card)cards.append(card);});},()=>{featured.hidden=true;});}catch(e){console.warn('Featured images unavailable',e);}})();}
  function makeCard(item){
   const path=item[key];if(typeof path!=='string'||!path.trim())return null;
   const card=document.createElement('article');card.className='card';
