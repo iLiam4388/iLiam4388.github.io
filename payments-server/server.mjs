@@ -152,12 +152,13 @@ async function aiUser(req,res,next){
  }catch{return res.status(401).json({error:'Sign-in could not be verified. Sign in again.'});}
 }
 // All account data is scoped to the verified Firebase UID. Never trust a client-supplied UID.
-const aiDefaults={userText:100,userImage:7,globalText:802,globalImage:51,proText:500,proImage:50};
+const aiDefaults={userText:100,userImage:7,globalText:500,globalImage:50,proText:25,proImage:7};
 const aiConfig=db.collection('liamAiConfig').doc('limits');
 function aiLimitsFrom(data){
  const out={};for(const [key,def] of Object.entries(aiDefaults)){
   const value=data?.[key];out[key]=Number.isSafeInteger(value)&&value>=0&&value<=100000?value:def;
  }
+ for(const key of ['proText','proImage','globalText','globalImage'])out[key]=Math.min(out[key],aiDefaults[key]);
  return out;
 }
 function aiRefs(uid){const global=db.collection('liamAiDailyUsage').doc(aiDay());return [global,global.collection('users').doc(uid)];}
@@ -170,7 +171,7 @@ async function aiBudget(uid,kind,helper=false){
  return db.runTransaction(async tx=>{
   const [cfg,gs,us,ps]=await Promise.all([tx.get(aiConfig),tx.get(global),tx.get(user),tx.get(db.collection('liamGptProSubscriptions').doc(uid))]);
   const pro=proEntitled(ps.data()),l=aiLimitsFrom(cfg.data());if(pro){l.userText=l.proText;l.userImage=l.proImage;}const limits={text:l.userText,image:l.userImage},remaining=aiRemaining(gs.data(),us.data(),l);
-  if(!cfg.exists)tx.create(aiConfig,aiDefaults);else if(!Number.isSafeInteger(cfg.data().proText)||!Number.isSafeInteger(cfg.data().proImage))tx.set(aiConfig,{proText:aiLimitsFrom(cfg.data()).proText,proImage:aiLimitsFrom(cfg.data()).proImage},{merge:true});
+  if(!cfg.exists)tx.create(aiConfig,aiDefaults);else {const patch={};for(const key of ['proText','proImage','globalText','globalImage'])if(cfg.data()[key]!==l[key])patch[key]=l[key];if(Object.keys(patch).length)tx.set(aiConfig,patch,{merge:true});}
   if(!kind||!remaining[kind])return {remaining,limits,pro,accepted:!kind};
   if(helper&&kind==='image'&&(gs.data()?.text||0)>=l.globalText)return {remaining,limits,pro,accepted:false,helperBlocked:true};
   tx.set(global,{[kind]:FieldValue.increment(1),...(helper&&kind==='image'?{text:FieldValue.increment(1)}:{})},{merge:true});tx.set(user,{[kind]:FieldValue.increment(1)},{merge:true});
