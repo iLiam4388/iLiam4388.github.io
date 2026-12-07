@@ -16,6 +16,18 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
+    function isMiniAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/miniAdmins/$(request.auth.uid));
+    }
+    match /miniAdmins/{uid} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /featuredImages/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['url','title']) && request.resource.data.url is string && request.resource.data.url.size() <= 2048 && request.resource.data.title is string && request.resource.data.title.size() <= 200;
+      allow delete: if isAdmin();
+    }
     function hasProfile() {
       return signedIn()
         && exists(/databases/$(database)/documents/profiles/$(request.auth.uid));
@@ -381,6 +393,7 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if validNewPost();
 
+      allow update: if isMiniAdmin() && resource.data.uid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','featured']) && request.resource.data.text is string && request.resource.data.text.size() <= 24000 && request.resource.data.featured is bool;
       // The scoped admin override above permits full editing. Users add one upvote,
       // and that increment must be accompanied by their vote marker.
       allow update: if (
@@ -399,7 +412,7 @@ service cloud.firestore {
           && existsAfter(/databases/$(database)/documents/posts/$(postId)/votes/$(request.auth.uid))
         );
 
-      allow delete: if isAdmin()
+      allow delete: if isAdmin() || isMiniAdmin()
         || (signedIn() && resource.data.uid == request.auth.uid);
 
       match /votes/{uid} {
@@ -409,7 +422,7 @@ service cloud.firestore {
           && validMarker()
           && !exists(/databases/$(database)/documents/posts/$(postId)/votes/$(uid));
         allow update: if false;
-        allow delete: if isAdmin();
+        allow delete: if isAdmin() || isMiniAdmin();
       }
 
       match /comments/{commentId} {
@@ -425,7 +438,7 @@ service cloud.firestore {
           && !exists(/databases/$(database)/documents/posts/$(postId)/comments/$(commentId)/likes/$(request.auth.uid))
           && existsAfter(/databases/$(database)/documents/posts/$(postId)/comments/$(commentId)/likes/$(request.auth.uid));
 
-        allow delete: if isAdmin()
+        allow delete: if isAdmin() || isMiniAdmin()
           || ownsPost(postId)
           || (signedIn() && resource.data.uid == request.auth.uid);
 
@@ -436,7 +449,7 @@ service cloud.firestore {
             && validMarker()
             && !exists(/databases/$(database)/documents/posts/$(postId)/comments/$(commentId)/likes/$(uid));
           allow update: if false;
-          allow delete: if isAdmin();
+          allow delete: if isAdmin() || isMiniAdmin();
         }
       }
     }
