@@ -415,14 +415,15 @@ function mediaChips(el,items){
 }
 function mediaRender(node,raw,linkFn){
  const parsed=mediaParse(raw);if(parsed.text)linkFn(node,parsed.text);
+ const group=document.createElement('div');group.className='cm-media-group '+(parsed.items.length>1?'cm-multiple':parsed.text.trim().length<=35?'cm-solo':'cm-with-text');if(parsed.items.length)node.append(group);
  for(const m of parsed.items){
   if(m.kind==='Video'&&safeMediaUrl(m.url)){
    const url=new URL(m.url);let id='';
    if(/(^|\.)youtu\.be$/i.test(url.hostname))id=url.pathname.split('/')[1]||'';
    if(/(^|\.)youtube\.com$/i.test(url.hostname))id=url.searchParams.get('v')||(url.pathname.match(/^\/(?:shorts|embed)\/([^/]+)/)||[])[1]||'';
-   if(/^[A-Za-z0-9_-]{11}$/.test(id)){const iframe=document.createElement('iframe');iframe.src='https://www.youtube-nocookie.com/embed/'+id;iframe.title='Shared video';iframe.allowFullscreen=true;iframe.loading='lazy';iframe.className='iliam-media-video';node.append(iframe);continue;}
+   if(/^[A-Za-z0-9_-]{11}$/.test(id)){const iframe=document.createElement('iframe');iframe.src='https://www.youtube-nocookie.com/embed/'+id;iframe.title='Shared video';iframe.allowFullscreen=true;iframe.loading='lazy';iframe.className='iliam-media-video';group.append(iframe);continue;}
   }
-  const slot=document.createElement('div');slot.className='cm-attachment';slot.dataset.cmMedia=JSON.stringify(m);node.append(slot);
+  const slot=document.createElement('div');slot.className='cm-attachment';slot.dataset.cmMedia=JSON.stringify(m);group.append(slot);
  }
 }
 

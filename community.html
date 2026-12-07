@@ -100,7 +100,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 .post.legacy-post{box-shadow:0 0 12px #ff66ff66;background:linear-gradient(#704083,#34104f)}
 .media-choice{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}.media-choice button{display:inline-flex;align-items:center;gap:7px;padding:10px 15px;border:2px solid #77d6ff;border-radius:10px;background:#10426d;color:#fff;cursor:pointer;font:inherit}.media-choice button[aria-pressed="true"]{background:#087e94;border-color:#fff}.media-fields[hidden],.media-fields input[hidden]{display:none!important}.media-caption{font-weight:700;color:#a7eafe;margin-top:12px}</style>
 <link rel="stylesheet" href="nav-badges.css?v=1">
-<link rel="stylesheet" href="community-media.css?v=9">
+<link rel="stylesheet" href="community-media.css?v=10">
 <style>.profile-link,.profile-summary,.public-profile-summary{flex-wrap:wrap;max-width:100%;box-sizing:border-box}.profile-summary .avatar,.public-profile-summary .avatar{flex-shrink:0}.profile-summary>div,.public-profile-summary>div{min-width:0;overflow-wrap:anywhere}.profile-link .lc-owner-tag,.profile-summary .lc-owner-tag,.public-profile-summary .lc-owner-tag{flex:none;align-self:center}.public-profile-summary .admin-badge{flex:none}</style>
 </head>
 <body>
@@ -474,7 +474,7 @@ function mediaChips(el,items){
 }
 function postTextOnly(text){return mediaParse(text).text;}
 function postMediaHtml(text){
- return mediaParse(text).items.map(m=>'<div class="cm-attachment" data-cm-media="'+escapeHtml(JSON.stringify(m))+'"></div>').join("");
+ const parsed=mediaParse(text);return '<div class="cm-media-group '+(parsed.items.length>1?"cm-multiple":parsed.text.trim().length<=35?"cm-solo":"cm-with-text")+'">'+parsed.items.map(m=>'<div class="cm-attachment" data-cm-media="'+escapeHtml(JSON.stringify(m))+'"></div>').join("")+'</div>';
 }
 function videoMarkup(url){
  const safe=safeUrl(url);if(!safe)return"";
@@ -1079,8 +1079,8 @@ async function renderSavedPosts(){
 <script type="module" src="site-notifications.js?v=21"></script>
 <script type="module" src="community-calls.js?v=12"></script>
 <script type="module" src="community-group-calls.js?v=12"></script>
-<script type="module" src="community-messages.js?v=23"></script>
-<script type="module" src="community-public-chat.js?v=8"></script>
+<script type="module" src="community-messages.js?v=24"></script>
+<script type="module" src="community-public-chat.js?v=9"></script>
 <script defer src="ui-svg-icons.js?v=20261127"></script>
 <script defer src="copyright-year.js?v=20261203-3"></script>
 </body>
