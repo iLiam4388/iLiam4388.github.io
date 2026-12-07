@@ -8,6 +8,8 @@ function icon(name){const s=document.createElementNS(SVG,'svg'),u=document.creat
 function label(el,name,text){el.replaceChildren(icon(name),document.createTextNode(text));}
 
 let user=null,chats=[],active=null,mode='auto',ready=false,busy=false,remaining=null,epoch=0,dbPromise=null,saveQueue=Promise.resolve(),urls=[],limits={text:100,image:7},loaded=false,localCache=[];
+let pro=false,modelChoice='free',billing=null,billingBusy=false;
+const liveBackend='https://iliam-payments-live.onrender.com';
 const clock=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
 function dbOpen(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{const r=indexedDB.open('liamgpt-local',1);r.onupgradeneeded=()=>r.result.createObjectStore('accounts');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});return dbPromise;}
 async function load(uid){const db=await dbOpen();return new Promise((resolve,reject)=>{const r=db.transaction('accounts').objectStore('accounts').get(uid);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
@@ -18,7 +20,7 @@ function history(c){const out=[];if(!Array.isArray(c?.messages))return out;let b
 function setSidebar(show){document.querySelector('.layout').classList.toggle('collapsed',!show);$('toggle-history').setAttribute('aria-expanded',String(show));}
 $('toggle-history').onclick=()=>setSidebar($('toggle-history').getAttribute('aria-expanded')!=='true');setSidebar(!matchMedia('(max-width:650px)').matches);
 function renderUsage(){$('quota').replaceChildren();if(!remaining){$('quota').textContent='Usage unavailable';return;}for(const [k,max,label] of [['text',limits.text,'Messages'],['image',limits.image,'Images']]){const row=document.createElement('div');row.className='usage-row';row.textContent=label+': '+remaining[k]+' / '+max+' available';const meter=document.createElement('div'),fill=document.createElement('span');meter.className='meter';fill.style.width=Math.max(0,Math.min(100,remaining[k]/Math.max(1,max)*100))+'%';meter.append(fill);row.append(meter);$('quota').append(row);}}
-function update(){const c=selected();$('send').disabled=!ready||!loaded||!c||busy||(mode==='auto'?(remaining?.text===0&&remaining?.image===0):remaining?.[mode]===0);$('new-chat').disabled=!user||!loaded||busy;$('delete-chat').disabled=!c||busy||!loaded;$('rename-chat').disabled=!c||busy||!loaded;$('memory-chat').disabled=!c||busy||!loaded;$('auto-mode').disabled=busy;$('char-count').textContent=$('prompt').value.length+' / 1000';$('text-mode').disabled=busy;$('image-mode').disabled=busy;$('prompt').disabled=!user||busy||!loaded;renderUsage();}
+function update(){const c=selected();$('model-select').disabled=!user||!loaded||busy||billingBusy;$('upgrade-pro').disabled=billingBusy;syncModelUI();$('send').disabled=!ready||!loaded||!c||busy||(mode==='auto'?(remaining?.text===0&&remaining?.image===0):remaining?.[mode]===0);$('new-chat').disabled=!user||!loaded||busy;$('delete-chat').disabled=!c||busy||!loaded;$('rename-chat').disabled=!c||busy||!loaded;$('memory-chat').disabled=!c||busy||!loaded;$('auto-mode').disabled=busy;$('char-count').textContent=$('prompt').value.length+' / 1000';$('text-mode').disabled=busy;$('image-mode').disabled=busy;$('prompt').disabled=!user||busy||!loaded;renderUsage();}
 function textContent(el,value){const pieces=value.split(/(```[\s\S]*?```)/g);for(const piece of pieces){if(piece.startsWith('```')&&piece.endsWith('```')){const p=document.createElement('pre');p.textContent=piece.slice(3,-3).replace(/^[a-zA-Z0-9_+-]+\n/,'');el.append(p);}else{const lines=piece.split(/(\*\*[^*]+\*\*)/g);for(const part of lines){if(part.startsWith('**')&&part.endsWith('**')){const b=document.createElement('strong');b.textContent=part.slice(2,-2);el.append(b);}else el.append(document.createTextNode(part));}}}}
 function labelAction(el,name,text){label(el,name,text);}
 function bubble(m){const el=document.createElement('article'),label=document.createElement('div'),content=document.createElement('div');el.className='bubble'+(m.role==='user'?' mine':'');label.className='sender';label.append(icon(m.role==='user'?'user':'spark'),document.createTextNode(m.role==='user'?'You':'LiamGPT'));content.className='content';textContent(content,m.text);el.append(label,content);if(m.image instanceof Blob){const url=URL.createObjectURL(m.image);urls.push(url);const img=document.createElement('img');img.src=url;img.alt='Generated image';el.append(img);const actions=document.createElement('div'),link=document.createElement('a');actions.className='actions';link.href=url;link.download='liamgpt-image.jpg';labelAction(link,'download','Download image');actions.append(link);el.append(actions);}else if(m.role==='assistant'){const actions=document.createElement('div'),copy=document.createElement('button');actions.className='actions';labelAction(copy,'copy','Copy');copy.onclick=async()=>{try{await navigator.clipboard.writeText(m.text);labelAction(copy,'check','Copied');}catch{labelAction(copy,'copy','Copy unavailable');}};actions.append(copy);el.append(actions);}return el;}
@@ -26,7 +28,7 @@ function render(pending){for(const url of urls)URL.revokeObjectURL(url);urls=[];
  const root=$('messages');root.replaceChildren();if(!c?.messages?.length&&!pending){const empty=document.createElement('div');empty.className='empty';const h=document.createElement('h2');h.textContent='What’s on your mind?';const p=document.createElement('p');p.textContent='Ask LiamGPT anything. Auto mode chooses chat or image generation from your request.';const emblem=document.createElement('div');emblem.className='empty-logo';emblem.append(icon('spark'));empty.append(emblem,h,p);const examples=document.createElement('div');examples.className='examples';for(const [ic,title,kind,prompt] of [['chat','Explore an idea','auto','Explain something interesting about space.'],['edit','Help me write','auto','Help me write a short story.']]){const b=document.createElement('button');b.type='button';label(b,ic,title);b.disabled=!user||busy||!loaded;b.onclick=()=>{setMode(kind);$('prompt').value=prompt;update();$('prompt').focus();};examples.append(b);}empty.append(examples);root.append(empty);}else for(const m of c?.messages||[])root.append(bubble(m));
  if(pending){const wait=bubble({role:'assistant',text:mode==='image'?'Creating your image…':mode==='auto'?'LiamGPT is working…':'Thinking…'});wait.classList.add('pending');wait.querySelector('.actions')?.remove();const dots=document.createElement('span');dots.className='typing';dots.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)dots.append(document.createElement('i'));wait.append(dots);root.append(bubble({role:'user',text:pending}),wait);}
  const total=c?.messages?.length||0,used=c?history(c).length:0;$('context-note').textContent=total>used?'Using '+used+' recent messages · older messages saved in Firebase':(c?.memory?'Conversation memory bank active':'Conversation-only memory');root.scrollTop=root.scrollHeight;update();}
-async function api(account,path,body){const token=await account.getIdToken();const res=await fetch(backend+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(90000)});const data=await res.json().catch(()=>null);if(!res.ok){const e=Error(data?.error||'Server HTTP '+res.status);e.remaining=data?.remaining;throw e;}return data;}
+async function api(account,path,body){const token=await account.getIdToken();const res=await fetch((path.startsWith('/pro/')?liveBackend:backend)+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(90000)});const data=await res.json().catch(()=>null);if(!res.ok){const e=Error(data?.error||'Server HTTP '+res.status);e.remaining=data?.remaining;throw e;}return data;}
 async function action(account,kind,id,extra={}){return api(account,'/ai-test/chat-action',{action:kind,id,...extra});}
 function hydrate(meta,turns){
  const old=localCache.find(c=>c.id===meta.id),messages=[];
@@ -68,7 +70,7 @@ async function selectCloud(id){
 }
 async function createCloud(account){const id=crypto.randomUUID(),data=await action(account,'create',id);return {...data.chat,messages:[]};}
 onAuthStateChanged(auth,async account=>{
- const id=++epoch;user=account;chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;$('prompt').value='';$('login').hidden=!!account;render();
+ const id=++epoch;user=account;pro=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;$('prompt').value='';$('login').hidden=!!account;render();
  if(!account){$('status').textContent='Sign in to iLiam to start chatting.';return;}
  $('status').textContent='Syncing conversations…';
  let previous=null;try{previous=await load(account.uid);}catch(e){if(id===epoch)$('status').textContent='Could not open the local image cache.';}
@@ -82,7 +84,8 @@ onAuthStateChanged(auth,async account=>{
   const preferred=chats.find(c=>c.id===previous?.active)||chats[0];
   const c=preferred?await loadCloud(account,preferred.id):await createCloud(account);
   if(id!==epoch)return;install(c);loaded=true;render();
-  const s=await api(account,'/ai-test/status');if(id!==epoch)return;remaining=s.remaining;limits=s.limits||limits;ready=s.configured;$('status').textContent=ready?'':'AI not configured.';
+  await checkProReturn(account,id);if(id!==epoch)return;
+  const s=await api(account,'/ai-test/status');if(id!==epoch)return;remaining=s.remaining;limits=s.limits||limits;pro=s.pro===true;modelChoice=pro?'pro':'free';ready=s.configured;$('status').textContent=ready?'':'AI not configured.';
  }catch(e){if(id===epoch)$('status').textContent=e.message;}
  finally{if(id===epoch)update();}
 });
@@ -107,8 +110,8 @@ $('form').onsubmit=async e=>{
  if(!prompt||!c||!ready||!loaded||busy||!user||$('send').disabled)return;
  const account=user,id=epoch,kind=mode;busy=true;$('prompt').value='';$('status').textContent='Generating…';render(prompt);
  try{
-  const r=await api(account,'/ai-test/generate',{kind,prompt,chatId:c.id,timezone:clock()});if(id!==epoch)return;
-  remaining=r.remaining;limits=r.limits||limits;
+  const r=await api(account,'/ai-test/generate',{kind,prompt,chatId:c.id,timezone:clock(),model:modelChoice});if(id!==epoch)return;
+  remaining=r.remaining;limits=r.limits||limits;pro=r.pro===true;if(!pro)modelChoice='free';
   const answer={role:'assistant',text:r.turn.answer};if(r.kind==='image'){const bytes=Uint8Array.from(atob(r.image),x=>x.charCodeAt(0));answer.image=new Blob([bytes],{type:'image/jpeg'});}
   if(c.messages.length/2===r.turn.seq){if(!c.messages.length&&c.title==='New conversation')c.title=prompt.slice(0,80);c.messages.push({role:'user',text:r.turn.prompt},answer);c.count=r.turn.seq+1;cacheChat(c);}
   else{const fresh=await loadCloud(account,c.id);if(id!==epoch)return;const m=fresh.messages[r.turn.seq*2+1];if(m&&answer.image)m.image=answer.image;install(fresh);}
@@ -117,3 +120,29 @@ $('form').onsubmit=async e=>{
  finally{if(id===epoch){busy=false;render();$('prompt').focus();}}
 };
 window.addEventListener('pagehide',()=>{for(const url of urls)URL.revokeObjectURL(url);});
+
+function syncModelUI(){
+ $('model-select').value=modelChoice;
+ $('model-caption').textContent=modelChoice==='pro'&&pro?'Powered by GPT-OSS 120B':'Powered by GPT-OSS 20B';
+ $('upgrade-pro').classList.toggle('subscribed',pro);
+ label($('upgrade-pro'),pro?'check':'spark',pro?'Manage':'Upgrade');
+}
+function showUpgrade(){if(!$('pro-dialog').open)$('pro-dialog').showModal();$('pro-purchase').disabled=true;$('pro-status').textContent=user?'Checking subscription availability…':'Sign in to iLiam to upgrade.';void refreshBilling();}
+async function refreshBilling(){
+ if(!user)return;const account=user,id=epoch;
+ try{const r=await api(account,'/pro/status');if(id!==epoch)return;billing=r;
+  $('pro-purchase').textContent=r.canManage?'Manage subscription':'Subscribe for $5/month';
+  $('pro-purchase').disabled=!r.canManage&&!r.checkoutEnabled;
+  $('pro-status').textContent=r.canManage?(r.active?'Your subscription is active.':'Manage your billing or payment status.'):r.checkoutEnabled?'':'Checkout is not available for this account yet.';
+ }catch(e){if(id===epoch)$('pro-status').textContent=e.message;}
+}
+$('upgrade-pro').onclick=showUpgrade;$('pro-close').onclick=()=>$('pro-dialog').close();
+$('model-select').onchange=()=>{const desired=$('model-select').value;if(desired==='pro'&&!pro){$('model-select').value='free';showUpgrade();return;}modelChoice=desired;syncModelUI();};
+$('pro-purchase').onclick=async()=>{if(!user||!billing||billingBusy||(!billing.canManage&&!billing.checkoutEnabled))return;const account=user,id=epoch;billingBusy=true;$('pro-purchase').disabled=true;update();try{const r=await api(account,billing.canManage?'/pro/portal':'/pro/checkout',{});if(id!==epoch)return;const url=new URL(r.url);if(url.protocol!=='https:'||!['checkout.stripe.com','billing.stripe.com'].includes(url.hostname))throw Error('Unexpected billing URL');location.assign(url.href);}catch(e){if(id===epoch)$('pro-status').textContent=e.message;}finally{if(id===epoch){billingBusy=false;update();void refreshBilling();}}};
+async function checkProReturn(account,id){
+ const q=new URLSearchParams(location.search);if(q.get('pro')!=='success'||!q.get('session_id'))return;
+ try{const r=await api(account,'/pro/verify',{sessionId:q.get('session_id')});if(id!==epoch)return;if(r.active){historyReplace();$('status').textContent='LiamGPT Pro activated.';}}catch(e){if(id===epoch)$('status').textContent='Subscription verification pending. Refresh to retry.';}
+}
+function historyReplace(){const u=new URL(location.href);u.searchParams.delete('pro');u.searchParams.delete('session_id');window.history.replaceState(null,'',u);}
+
+if(new URLSearchParams(location.search).get('upgrade')==='1')showUpgrade();

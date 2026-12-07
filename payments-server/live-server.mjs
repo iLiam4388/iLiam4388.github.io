@@ -7,6 +7,7 @@ import {getFirestore,FieldValue} from 'firebase-admin/firestore';
 import {packFor} from './payment-core.mjs';
 import {CHESTS,chestReward,chestEligible} from './chest-core.mjs';
 import {APP,liveOrder,liveSession,reconcile} from './live-core.mjs';
+import {PRO_APP,validProPrice,subscriptionSnapshot,proEntitled} from './ai-pro-core.mjs';
 
 const key=process.env.STRIPE_API_KEY, signing=process.env.STRIPE_WEBHOOK_SECRET;
 const enabled=process.env.LIVE_CHECKOUT_ENABLED==='true';
@@ -39,6 +40,7 @@ app.post('/webhook',express.raw({type:'application/json',limit:'256kb'}),async(r
  if(event.livemode!==true)return res.status(400).send('Live events only');
  try{
   const o=event.data.object;
+  if(await proWebhook(event))return res.json({received:true});
   if(['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event.type)){
    const s=await stripe.checkout.sessions.retrieve(o.id);
    const expected=liveSession(s);
@@ -139,4 +141,108 @@ app.post('/checkout-status',authorize,async(req,res)=>{
   res.json({sessionStatus:s.status,paid:!!order,verified:!!record&&record.uid===req.uid&&record.pack===order.id,credited:record?.uid===req.uid?record.credited:0});
  }catch{return res.status(503).json({error:'Session status unavailable'})}
 });
+// Separate recurring subscription billing; never credits the coin wallet.
+const proPrice=process.env.LIAMGPT_PRO_PRICE_ID||'';
+const proPortal=process.env.LIAMGPT_PRO_PORTAL_CONFIGURATION_ID||'';
+const proEnabled=()=>enabled&&process.env.LIAMGPT_PRO_CHECKOUT_ENABLED==='true'&&/^price_[A-Za-z0-9]+$/.test(proPrice)&&/^bpc_[A-Za-z0-9]+$/.test(proPortal);
+const proRef=uid=>db.collection('liamGptProSubscriptions').doc(uid);
+const validProUid=uid=>typeof uid==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(uid);
+const proReturn=ORIGIN+'/liamgpt.html';
+async function reconcilePro(subId,expectedUid){
+ if(typeof subId!=='string'||!subId.startsWith('sub_'))return null;
+ const sub=await stripe.subscriptions.retrieve(subId,{expand:['latest_invoice','items.data.price']});
+ const uid=sub.metadata?.uid;if(sub.metadata?.app!==PRO_APP||!validProUid(uid)||(expectedUid&&uid!==expectedUid))return null;
+ const state=subscriptionSnapshot(sub,proPrice);
+ if(!state.valid)throw Error('LiamGPT Pro price or identity mismatch');
+ const customer=typeof sub.customer==='string'?sub.customer:sub.customer?.id;
+ if(typeof customer!=='string'||!customer.startsWith('cus_'))throw Error('Pro customer missing');
+ await db.runTransaction(async tx=>{
+  const ref=proRef(uid),snap=await tx.get(ref),old=snap.data()||{};
+  if(old.customerId&&old.customerId!==customer)throw Error('Pro customer mismatch');
+  if(old.subscriptionId&&old.subscriptionId!==sub.id&&old.active===true&&old.periodEnd>Date.now())return;
+  const blocked=old.blockedSubscription===sub.id;
+  tx.set(ref,{customerId:customer,subscriptionId:sub.id,livemode:true,active:state.active&&!blocked,periodEnd:state.periodEnd,status:sub.status,cancelAtPeriodEnd:sub.cancel_at_period_end===true,updatedAt:FieldValue.serverTimestamp(),pendingSession:null},{merge:true});
+ });
+ return (await proRef(uid).get()).data();
+}
+async function proSession(s,expectedUid){
+ if(s.livemode!==true||s.mode!=='subscription'||s.metadata?.app!==PRO_APP||s.metadata?.uid!==s.client_reference_id||!validProUid(s.metadata?.uid)||(expectedUid&&s.metadata.uid!==expectedUid))return null;
+ if(s.status!=='complete'||s.payment_status!=='paid')return null;
+ const sub=typeof s.subscription==='string'?s.subscription:s.subscription?.id;
+ return reconcilePro(sub,s.metadata.uid);
+}
+async function proWebhook(event){
+ const o=event.data.object;
+ if(['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event.type)&&o.metadata?.app===PRO_APP){
+  await proSession(await stripe.checkout.sessions.retrieve(o.id));return true;
+ }
+ if(event.type.startsWith('customer.subscription.')&&o.metadata?.app===PRO_APP){await reconcilePro(o.id);return true;}
+ if(['invoice.paid','invoice.payment_failed','invoice.voided','invoice.marked_uncollectible'].includes(event.type)){
+  const sub=o.parent?.subscription_details?.subscription||o.subscription;
+  if(typeof sub==='string'){const s=await stripe.subscriptions.retrieve(sub);if(s.metadata?.app===PRO_APP){await reconcilePro(sub);return true;}}
+ }
+ // Refunds/disputes involving a Pro invoice must be reviewed before granting that subscription again.
+ if(event.type==='charge.refunded'||event.type.startsWith('charge.dispute.')){
+  const charge=event.type==='charge.refunded'?o:typeof o.charge==='string'?await stripe.charges.retrieve(o.charge):null;
+  const customer=typeof charge?.customer==='string'?charge.customer:null;
+  if(customer){const matches=await db.collection('liamGptProSubscriptions').where('customerId','==',customer).limit(2).get();if(matches.size===1){
+   const record=matches.docs[0],d=record.data();if(d.subscriptionId){
+    await record.ref.set({active:false,blockedSubscription:d.subscriptionId,status:'payment_review',updatedAt:FieldValue.serverTimestamp()},{merge:true});return true;
+   }
+  }}
+ }
+ return false;
+}
+async function proAuthorize(req,res,next){
+ try{const token=(req.headers.authorization||'').match(/^Bearer (.+)$/)?.[1];if(!token)return res.status(401).json({error:'Sign in first'});
+ const d=await auth.verifyIdToken(token,true);if(!validProUid(d.uid)||!(await db.collection('profiles').doc(d.uid).get()).exists)return res.status(403).json({error:'iLiam profile required'});req.uid=d.uid;next();}
+ catch{return res.status(401).json({error:'Sign in again'});}
+}
+const proSummary=d=>({active:proEntitled(d),status:d?.status||'free',periodEnd:d?.periodEnd||0,cancelAtPeriodEnd:d?.cancelAtPeriodEnd===true,canManage:!!d?.customerId});
+app.get('/pro/status',proAuthorize,async(req,res)=>{
+ try{const d=(await proRef(req.uid).get()).data();res.json({...proSummary(d),checkoutEnabled:proEnabled()&&pilot.has(req.uid)});}
+ catch{return res.status(503).json({error:'Subscription status unavailable'});}
+});
+app.post('/pro/checkout',proAuthorize,async(req,res)=>{
+ if(!proEnabled())return res.status(503).json({error:'LiamGPT Pro checkout is not available yet.'});
+ if(!pilot.has(req.uid))return res.status(403).json({error:'Pro purchases are currently limited to approved adult pilot accounts.'});
+ const ref=proRef(req.uid);
+ try{
+  const p=await stripe.prices.retrieve(proPrice);if(!validProPrice(p,proPrice)||!p.active)throw Error('Invalid Pro price');
+  // Stable Stripe customer per UID; no duplicate subscription for an active or recoverable account.
+  let d=(await ref.get()).data()||{};
+  if(!d.customerId){const c=await stripe.customers.create({metadata:{app:PRO_APP,uid:req.uid}},{idempotencyKey:'liamgpt-pro-customer:'+req.uid});await ref.set({customerId:c.id},{merge:true});d=(await ref.get()).data();}
+  const subscriptions=await stripe.subscriptions.list({customer:d.customerId,status:'all',limit:100});
+  if(subscriptions.data.some(s=>s.metadata?.app===PRO_APP&&!['canceled','incomplete_expired'].includes(s.status)))return res.status(409).json({error:'A Pro subscription already exists. Use Manage subscription.'});
+  const lease=await db.runTransaction(async tx=>{
+   const s=await tx.get(ref),v=s.data()||{};
+   if(proEntitled(v))return {denied:true};
+   if(v.pendingSession)return {session:v.pendingSession};
+   if(v.checkoutLeaseUntil>Date.now())return {denied:true};
+   const nonce=Date.now().toString(36);tx.set(ref,{checkoutLeaseUntil:Date.now()+90000,checkoutNonce:nonce},{merge:true});return {nonce};
+  });
+  if(lease.denied)return res.status(409).json({error:'A subscription or checkout is already in progress.'});
+  if(lease.session){
+   const previous=await stripe.checkout.sessions.retrieve(lease.session);
+   if(previous.status==='open'&&previous.url&&previous.metadata?.uid===req.uid)return res.json({url:previous.url});
+   if(previous.status==='complete'){await proSession(previous,req.uid);return res.status(409).json({error:'Checkout already completed. Refresh LiamGPT.'});}
+   await ref.set({pendingSession:null,checkoutLeaseUntil:0},{merge:true});return res.status(409).json({error:'Previous checkout expired. Try again.'});
+  }
+  const metadata={app:PRO_APP,uid:req.uid};
+  const s=await stripe.checkout.sessions.create({mode:'subscription',customer:d.customerId,client_reference_id:req.uid,metadata,subscription_data:{metadata,billing_mode:{type:'flexible'}},line_items:[{price:proPrice,quantity:1}],payment_method_types:['card'],success_url:proReturn+'?pro=success&session_id={CHECKOUT_SESSION_ID}',cancel_url:proReturn+'?pro=cancel'}, {idempotencyKey:'liamgpt-pro-checkout:'+req.uid+':'+lease.nonce});
+  if(s.livemode!==true||!s.url)throw Error('Invalid subscription checkout');
+  await ref.set({pendingSession:s.id,checkoutLeaseUntil:0},{merge:true});res.json({url:s.url});
+ }catch(e){console.error('LiamGPT Pro checkout unavailable',e?.code||e?.name);res.status(503).json({error:'Pro checkout unavailable. Please try again later.'});}
+});
+app.post('/pro/verify',proAuthorize,async(req,res)=>{
+ const id=req.body?.sessionId;if(typeof id!=='string'||!/^cs_live_[A-Za-z0-9_]{1,200}$/.test(id))return res.status(400).json({error:'Invalid checkout session'});
+ try{const s=await stripe.checkout.sessions.retrieve(id),d=await proSession(s,req.uid);if(!d)return res.status(409).json({error:'Payment not verified yet.'});res.json(proSummary(d));}
+ catch{return res.status(503).json({error:'Could not verify subscription.'});}
+});
+app.post('/pro/portal',proAuthorize,async(req,res)=>{
+ try{const d=(await proRef(req.uid).get()).data();if(!d?.customerId||!proPortal)return res.status(409).json({error:'No subscription to manage.'});
+ const s=await stripe.billingPortal.sessions.create({customer:d.customerId,configuration:proPortal,return_url:proReturn});res.json({url:s.url});}
+ catch{return res.status(503).json({error:'Subscription management is unavailable.'});}
+});
+
 app.listen(Number(process.env.PORT)||8080,'0.0.0.0',()=>console.log('iLiam live backend ready; new checkout '+(enabled?'pilot enabled':'disabled')));
