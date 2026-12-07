@@ -152,11 +152,11 @@ async function aiUser(req,res,next){
  }catch{return res.status(401).json({error:'Sign-in could not be verified. Sign in again.'});}
 }
 // All account data is scoped to the verified Firebase UID. Never trust a client-supplied UID.
-const aiDefaults={userText:100,userImage:7,globalText:500,globalImage:50,proText:25,proImage:7};
+const aiDefaults={userText:100,userImage:7,globalText:802,globalImage:51,proText:25,proImage:7};
 const aiConfig=db.collection('liamAiConfig').doc('limits');
 function aiLimitsFrom(data){
  const out={};for(const [key,def] of Object.entries(aiDefaults)){
-  const value=data?.[key];out[key]=Number.isSafeInteger(value)&&value>=0&&value<=100000?value:def;
+  const value=(key==='globalText'&&data?.[key]===500)||(key==='globalImage'&&data?.[key]===50)?def:data?.[key];out[key]=Number.isSafeInteger(value)&&value>=0&&value<=100000?value:def;
  }
  for(const key of ['proText','proImage','globalText','globalImage'])out[key]=Math.min(out[key],aiDefaults[key]);
  return out;
