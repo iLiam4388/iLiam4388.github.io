@@ -1,5 +1,10 @@
 [
   {
+    "title": "baguette",
+    "image": "images/baguette.png",
+    "download": "images/baguette.png"
+  },
+  {
     "title": "TPU Model Cover",
     "image": "images/tpu.png",
     "download": "images/tpu.png"
@@ -34,7 +39,7 @@
     "image": "images/tear.gif",
     "download": "images/tear.gif"
   },
-    {
+  {
     "title": "GCA Thumbnail",
     "image": "images/Tumbnail_1.png",
     "download": "images/Tumbnail_1.png"

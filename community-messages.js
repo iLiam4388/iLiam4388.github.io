@@ -2,6 +2,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,collection,doc,getDoc,getDocs,setDoc,addDoc,deleteDoc,updateDoc,onSnapshot,query,where,orderBy,limit,serverTimestamp,writeBatch,getDocsFromServer,increment} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
+import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,installMediaViewer} from "./community-media.js?v=20";
 
 // Messages is separate from Community posts and from the Calls screen.
 // Conversation membership is checked by Firestore Rules on every read/write.
@@ -20,9 +21,10 @@ if(launcher){
  '<div id="im-messages" class="im-bubbles"><p class="im-empty">Choose a chat or add someone.</p></div>',
  '<div class="im-reply-composer" id="im-reply-composer" hidden><div><strong id="im-reply-name"></strong><span id="im-reply-text"></span></div><button type="button" class="im-btn" id="im-reply-cancel" aria-label="Cancel reply">✕</button></div>',
   '<form id="im-form" class="im-send"><input class="im-input" id="im-input" maxlength="2000" placeholder="Type a private message…" aria-label="Message" disabled>',
- '<button class="im-btn" id="im-link" type="button" disabled title="Insert clickable link">🔗 Link</button>',
- '<button class="im-btn" id="im-image" type="button" disabled><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m21 16-6-6L5 21"/></svg> Image</button>',
- '<button class="im-btn" id="im-attach-video" type="button" disabled><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 8 6 4-6 4z"/></svg> Video</button>',
+ '<button class="im-btn" id="im-link" type="button" disabled title="Insert clickable link" aria-label="Insert link">🔗 <span class="media-label">Link</span></button>',
+ '<button class="im-btn" id="im-image" type="button" disabled aria-label="Add image" title="Add image"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m21 16-6-6L5 21"/></svg><span class="media-label">Image</span></button>',
+ '<button class="im-btn" id="im-attach-video" type="button" disabled aria-label="Add video" title="Add video"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 8 6 4-6 4z"/></svg><span class="media-label">Video</span></button>',
+ '<button class="im-btn" id="im-sketch" type="button" disabled aria-label="Draw sketch" title="Draw sketch">✏️ <span class="media-label">Sketch</span></button>',
  '<button class="im-btn primary" id="im-send" type="submit" disabled>Send</button></form></section></div>',
  '</div></section>',
  '<section class="im-modal" id="im-media-modal" hidden><div class="im-panel" role="dialog" aria-modal="true" aria-label="Add media"><div class="im-actions"><h3 id="im-media-title">Add media</h3><button type="button" class="im-btn" id="im-media-close">Close</button></div><input id="im-media-url" type="url" class="im-search" placeholder="Paste media address"><div class="im-actions"><button type="button" class="im-btn primary" id="im-media-insert">Insert</button></div><p id="im-media-error" class="im-status"></p></div></section>',
@@ -389,52 +391,48 @@ if(launcher){
   }
   if(at<message.length)element.append(document.createTextNode(message.slice(at)));
  }
+const safeMediaUrl=s=>{try{const u=new URL(s);return ['https:','http:'].includes(u.protocol)?u.href:null;}catch{return null;}};
 function mediaEncode(kind,url){return "⟦iLiam-media:v1:"+kind+":"+encodeURIComponent(url)+"⟧";}
 function mediaParse(raw){
- const items=[];
+ const items=[],meta=[];
  const withoutLegacy=String(raw||"").replace(/\[iLiam (?:Image|Video)\]\(https?:\/\/[^\s)]+\)/g,"");
- const text=withoutLegacy.replace(/⟦iLiam-media:v1:(Image|Video):([^⟧]+)⟧/g,(whole,kind,encoded)=>{
-  let url;try{url=decodeURIComponent(encoded);const parsed=new URL(url);if(!["https:","http:"].includes(parsed.protocol))return whole;}catch{return whole;}
-  items.push({kind,url});return "";
- });
- return {text:text.trim(),items};
+ const text=withoutLegacy.replace(/⟦iLiam-media-meta:v1:(\d+):([A-Za-z0-9_-]+)⟧/g,(_,i,data)=>{if(Number(i)<8)meta[Number(i)]=decodeMeta(data);return "";})
+  .replace(/⟦iLiam-media:v1:(Image|Video|Sketch):([^⟧]+)⟧/g,(whole,kind,encoded)=>{
+   let url;try{url=decodeURIComponent(encoded);if(kind==='Sketch'?url!=='blank':!isDeviceMedia(url)&&!isLibraryMedia(url,kind)&&!safeMediaUrl(url))return whole;}catch{return whole;}
+   items.push({kind,url});return "";
+  });
+ items.forEach((m,i)=>Object.assign(m,meta[i]||{}));return {text:text.trim(),items};
 }
-function mediaPack(text,items){return [text.trim(),...items.map(m=>mediaEncode(m.kind,m.url))].filter(Boolean).join("\n");}
+function mediaPack(text,items){return [text.trim(),...items.flatMap((m,i)=>{const data=encodeMeta(m);return [mediaEncode(m.kind,m.url),data?"⟦iLiam-media-meta:v1:"+i+":"+data+"⟧":""];})].filter(Boolean).join("\n");}
 function mediaChips(el,items){
  el.replaceChildren();items.forEach((m,i)=>{
-  const chip=document.createElement("span");chip.className="iliam-attachment-chip";chip.append(document.createTextNode(m.kind+" "+(i+1)+" "));
+  const chip=document.createElement("span");chip.className="iliam-attachment-chip";
+  chip.append(document.createTextNode(m.kind+" "+(i+1)+(isDeviceMedia(m.url)?" · Device only":"")+" "));
+  if(m.kind==="Sketch"){const edit=document.createElement("button");edit.type="button";edit.className="cm-sketch-btn";edit.textContent="Edit sketch";edit.onclick=()=>openSketch(updated=>{const index=items.indexOf(m);if(index>=0){items[index]=updated;mediaChips(el,items);}},m);chip.append(edit);}
   const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Remove "+m.kind);
   remove.onclick=()=>{items.splice(i,1);mediaChips(el,items);};chip.append(remove);el.append(chip);
  });el.hidden=!items.length;
 }
-
 function mediaRender(node,raw,linkFn){
  const parsed=mediaParse(raw);if(parsed.text)linkFn(node,parsed.text);
  for(const m of parsed.items){
-  if(m.kind==="Image"){const img=document.createElement("img");img.className="iliam-media-img";img.src=m.url;img.alt="Shared image";img.loading="lazy";node.append(img);continue;}
-  const label=document.createElement("strong");label.textContent="Video";node.append(label);
-  const url=new URL(m.url);let id="";
-  if(/(^|\.)youtu\.be$/i.test(url.hostname))id=url.pathname.split("/")[1]||"";
-  if(/(^|\.)youtube\.com$/i.test(url.hostname))id=url.searchParams.get("v")||(url.pathname.match(/^\/(?:shorts|embed)\/([^/]+)/)||[])[1]||"";
-  if(/^[a-zA-Z0-9_-]{11}$/.test(id)){
-   const iframe=document.createElement("iframe");iframe.src="https://www.youtube-nocookie.com/embed/"+id;iframe.title="Shared video";iframe.allowFullscreen=true;iframe.loading="lazy";iframe.className="iliam-media-video";node.append(iframe);
-  }else if(/\.(mp4|webm|ogg)$/i.test(url.pathname)){
-   const video=document.createElement("video");video.src=m.url;video.controls=true;video.preload="metadata";video.className="iliam-media-video";node.append(video);
-  }else{const link=document.createElement("a");link.href=m.url;link.textContent="Watch video";link.target="_blank";link.rel="noopener noreferrer";node.append(link);}
+  if(m.kind==='Video'&&safeMediaUrl(m.url)){
+   const url=new URL(m.url);let id='';
+   if(/(^|\.)youtu\.be$/i.test(url.hostname))id=url.pathname.split('/')[1]||'';
+   if(/(^|\.)youtube\.com$/i.test(url.hostname))id=url.searchParams.get('v')||(url.pathname.match(/^\/(?:shorts|embed)\/([^/]+)/)||[])[1]||'';
+   if(/^[A-Za-z0-9_-]{11}$/.test(id)){const iframe=document.createElement('iframe');iframe.src='https://www.youtube-nocookie.com/embed/'+id;iframe.title='Shared video';iframe.allowFullscreen=true;iframe.loading='lazy';iframe.className='iliam-media-video';node.append(iframe);continue;}
+  }
+  const slot=document.createElement('div');slot.className='cm-attachment';slot.dataset.cmMedia=JSON.stringify(m);node.append(slot);
  }
 }
 
 const messageAttachments=[],messageChips=document.createElement("div");messageChips.className="iliam-attachment-chips";messageChips.hidden=true;$("im-form").insertAdjacentElement("afterend",messageChips);
- let mediaKind="";
- function openMedia(kind){if(!current||!user)return;mediaKind=kind;$("im-media-title").textContent="Add "+kind;$("im-media-url").value="";$("im-media-error").textContent="";display("im-media-modal",true);$("im-media-url").focus();}
- $("im-image").onclick=()=>openMedia("Image");$("im-attach-video").onclick=()=>openMedia("Video");
- $("im-media-close").onclick=()=>display("im-media-modal",false);
- $("im-media-insert").onclick=()=>{
- const url=safeMessageUrl($("im-media-url").value.trim());if(!url)return $("im-media-error").textContent="Enter a valid HTTP(S) address.";
- if(messageAttachments.length>=8)return $("im-media-error").textContent="Maximum eight attachments.";
- messageAttachments.push({kind:mediaKind,url});mediaChips(messageChips,messageAttachments);
- display("im-media-modal",false);$("im-input").focus();
-};
+ function addMessageMedia(m){if(messageAttachments.length>=8)return alert('Maximum eight attachments.');messageAttachments.push(m);mediaChips(messageChips,messageAttachments);}
+ $("im-image").onclick=()=>{if(current&&user)openMediaPicker('Image',addMessageMedia);};
+ $("im-attach-video").onclick=()=>{if(current&&user)openMediaPicker('Video',addMessageMedia);};
+ $("im-sketch").onclick=()=>{if(current&&user)openSketch(addMessageMedia);};
+ installMediaViewer();
+ new ResizeObserver(entries=>{$("im-form").classList.toggle('is-compact',entries[0].contentRect.width<690);}).observe($("im-form"));
  let linkCursor={start:0,end:0};
  function openLinkEditor(){
   if(!current||!user)return;
@@ -480,7 +478,7 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
   $("im-title").textContent="Choose a conversation";
   $("im-messages").replaceChildren();
   $("im-messages").textContent="Choose a chat or add someone.";
-  $("im-input").disabled=true;$("im-send").disabled=true;$("im-link").disabled=true;$("im-image").disabled=true;$("im-attach-video").disabled=true;
+  $("im-input").disabled=true;$("im-send").disabled=true;$("im-link").disabled=true;$("im-image").disabled=true;$("im-attach-video").disabled=true;$("im-sketch").disabled=true;
   display("im-call",false);display("im-edit-group",false);display("im-delete",false);display("im-call-menu",false);
  }
  function renderConversationSnapshot(snap,chatId){
@@ -546,7 +544,7 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
   // Unlock immediately; profile lookups must never block typing.
   $("im-input").disabled=false;
   $("im-send").disabled=false;
-  $("im-link").disabled=false;$("im-image").disabled=false;$("im-attach-video").disabled=false;
+  $("im-link").disabled=false;$("im-image").disabled=false;$("im-attach-video").disabled=false;$("im-sketch").disabled=false;
   updateConversationControls();display("im-call-menu",false);drawInbox();
   $("im-messages").textContent="Connecting to messages…";
   setLiveStatus("Connecting…");
@@ -725,7 +723,8 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
  $("im-form").onsubmit=async e=>{
   e.preventDefault();if(!user||!current)return;
   const text=mediaPack($("im-input").value,messageAttachments);if(!text)return;
- if(text.length>2000)return alert("Message exceeds 2,000 characters including attachments.");
+ if(text.length>24000)return alert("Message exceeds the media and sketch size limit.");
+  if(messageAttachments.some(m=>isDeviceMedia(m.url))&&!confirm("Device-only media will not be visible to other people. Send anyway?"))return;
   const btn=$("im-send");btn.disabled=true;
   try{
    const reply=replyTarget?{replyTo:replyTarget}:{};
@@ -741,7 +740,7 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
     await setDoc(message,data);
    }
    clearReply();
-   $("im-input").value="";
+   $("im-input").value="";messageAttachments.length=0;mediaChips(messageChips,messageAttachments);
   }catch(err){alert("Message not sent: "+err.message);}
   finally{btn.disabled=false;}
  };

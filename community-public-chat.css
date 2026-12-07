@@ -38,3 +38,13 @@ body.pc-open{overflow:hidden}
 #iliam-public-chat .pc-link-panel input{width:100%;padding:11px;border-radius:8px;border:1px solid #83daea}
 #iliam-public-chat .pc-link-actions{display:flex;justify-content:end;gap:9px}
 @media(max-width:620px){#iliam-public-chat{padding:0}#iliam-public-chat .pc-shell{border-radius:0}#iliam-public-chat .pc-header{padding:11px}#iliam-public-chat h2{font-size:18px}#iliam-public-chat .pc-history{padding:13px}#iliam-public-chat .pc-composer{padding:8px;gap:5px}#iliam-public-chat .pc-btn{padding:9px 8px;font-size:12px}#iliam-public-chat .pc-avatar{flex-basis:35px;height:35px}}
+
+/* Responsive accessible, icon-only tools when the composer is cramped. */
+#iliam-public-chat .pc-composer{align-items:center;min-width:0}
+#iliam-public-chat .pc-tool{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto}
+#iliam-public-chat .pc-tool svg{flex:none}
+#iliam-public-chat .pc-composer.is-compact{gap:5px;padding:8px}
+#iliam-public-chat .pc-composer.is-compact .media-label{display:none}
+#iliam-public-chat .pc-composer.is-compact .pc-tool{padding:9px;min-width:36px}
+#iliam-public-chat .pc-message .cm-attachment{max-width:min(100%,540px);margin:7px 0}
+#iliam-public-chat .pc-composer.is-compact #pc-send{padding:8px}

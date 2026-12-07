@@ -18,3 +18,17 @@ body{margin:0;min-height:100vh;background:linear-gradient(to bottom,#001133,#000
 /* Optional product metadata on Store cards */
 .item-description{white-space:pre-line;line-height:1.55;font-size:1rem;margin:0 0 14px;overflow-wrap:anywhere}
 .item-price{font-size:1.4rem;font-weight:800;color:#aaffaa;text-shadow:0 0 12px lime;margin:0 0 20px}
+
+/* Compact media gallery cards and source tabs. Downloads/Store retain their layout. */
+body[data-gallery="photos"] .grid,body[data-gallery="videos"] .grid{max-width:1100px;grid-template-columns:repeat(auto-fill,minmax(min(100%,205px),1fr));gap:16px;padding:22px}
+body[data-gallery="photos"] .card,body[data-gallery="videos"] .card{padding:12px;border-width:2px;border-radius:16px;box-shadow:0 0 14px #ff66ff66}
+body[data-gallery="photos"] .media,body[data-gallery="videos"] .media{aspect-ratio:4/3;border-radius:10px}
+body[data-gallery="photos"] .file-name,body[data-gallery="videos"] .file-name{font-size:1rem;margin:12px 0}
+body[data-gallery="photos"] .download-btn,body[data-gallery="videos"] .download-btn{padding:9px 14px;font-size:.84rem}
+.gallery-tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:9px;margin:20px 12px 6px}
+.gallery-tabs button,.gallery-browse{padding:10px 16px;border:1px solid #5cdcff;border-radius:10px;color:white;background:#164369;cursor:pointer;font:600 .93rem Verdana,Arial,sans-serif}
+.gallery-tabs button.active,.gallery-browse{background:#006eac;box-shadow:0 0 11px #00d9ff66}
+.gallery-source-description{margin:10px 14px;color:#cceeff;font-size:.92rem}
+.gallery-selection{width:min(560px,100%);margin:10px auto}
+.gallery-selection .cm-attachment{text-align:left}
+@media(max-width:480px){body[data-gallery="photos"] .grid,body[data-gallery="videos"] .grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;gap:10px}body[data-gallery="photos"] .card,body[data-gallery="videos"] .card{padding:8px}body[data-gallery="photos"] .file-name,body[data-gallery="videos"] .file-name{font-size:.85rem}}

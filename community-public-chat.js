@@ -2,6 +2,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,collection,doc,getDoc,addDoc,deleteDoc,onSnapshot,query,orderBy,limit,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
+import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,installMediaViewer} from "./community-media.js?v=20";
 
 const launcher=document.getElementById("iliam-public-chat-button");
 if(launcher){
@@ -15,8 +16,9 @@ if(launcher){
   <div class="pc-history" id="pc-history" role="log" aria-live="polite"><p class="pc-info">Sign in to join Public Chat.</p></div>
   <div id="pc-reply-preview" class="pc-reply-preview" hidden><div><strong id="pc-reply-title"></strong><span id="pc-reply-quote"></span></div><button type="button" class="pc-btn" id="pc-cancel-reply">✕</button></div>
   <form id="pc-form" class="pc-composer">
-   <button type="button" class="pc-btn" id="pc-link">🔗 Link</button>
-   <button type="button" class="pc-btn" id="pc-image"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m21 16-6-6L5 21"/></svg> Image</button><button type="button" class="pc-btn" id="pc-video"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 8 6 4-6 4z"/></svg> Video</button>
+   <button type="button" class="pc-btn pc-tool" id="pc-link" aria-label="Insert link" title="Insert link">🔗 <span class="media-label">Link</span></button>
+   <button type="button" class="pc-btn pc-tool" id="pc-image" aria-label="Add image" title="Add image"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m21 16-6-6L5 21"/></svg><span class="media-label">Image</span></button><button type="button" class="pc-btn pc-tool" id="pc-video" aria-label="Add video" title="Add video"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 8 6 4-6 4z"/></svg><span class="media-label">Video</span></button>
+   <button type="button" class="pc-btn pc-tool" id="pc-sketch" aria-label="Draw sketch" title="Draw sketch">✏️ <span class="media-label">Sketch</span></button>
    <input id="pc-text" maxlength="2000" aria-label="Public message" placeholder="Type a public message..." disabled>
    <button type="submit" class="pc-btn pc-primary" id="pc-send" disabled>Send</button>
   </form>
@@ -48,51 +50,48 @@ if(launcher){
   node.append(document.createTextNode(text.slice(pos)));
  }
 
+const safeMediaUrl=s=>{try{const u=new URL(s);return ['https:','http:'].includes(u.protocol)?u.href:null;}catch{return null;}};
 function mediaEncode(kind,url){return "⟦iLiam-media:v1:"+kind+":"+encodeURIComponent(url)+"⟧";}
 function mediaParse(raw){
- const items=[];
+ const items=[],meta=[];
  const withoutLegacy=String(raw||"").replace(/\[iLiam (?:Image|Video)\]\(https?:\/\/[^\s)]+\)/g,"");
- const text=withoutLegacy.replace(/⟦iLiam-media:v1:(Image|Video):([^⟧]+)⟧/g,(whole,kind,encoded)=>{
-  let url;try{url=decodeURIComponent(encoded);const parsed=new URL(url);if(!["https:","http:"].includes(parsed.protocol))return whole;}catch{return whole;}
-  items.push({kind,url});return "";
- });
- return {text:text.trim(),items};
+ const text=withoutLegacy.replace(/⟦iLiam-media-meta:v1:(\d+):([A-Za-z0-9_-]+)⟧/g,(_,i,data)=>{if(Number(i)<8)meta[Number(i)]=decodeMeta(data);return "";})
+  .replace(/⟦iLiam-media:v1:(Image|Video|Sketch):([^⟧]+)⟧/g,(whole,kind,encoded)=>{
+   let url;try{url=decodeURIComponent(encoded);if(kind==='Sketch'?url!=='blank':!isDeviceMedia(url)&&!isLibraryMedia(url,kind)&&!safeMediaUrl(url))return whole;}catch{return whole;}
+   items.push({kind,url});return "";
+  });
+ items.forEach((m,i)=>Object.assign(m,meta[i]||{}));return {text:text.trim(),items};
 }
-function mediaPack(text,items){return [text.trim(),...items.map(m=>mediaEncode(m.kind,m.url))].filter(Boolean).join("\n");}
+function mediaPack(text,items){return [text.trim(),...items.flatMap((m,i)=>{const data=encodeMeta(m);return [mediaEncode(m.kind,m.url),data?"⟦iLiam-media-meta:v1:"+i+":"+data+"⟧":""];})].filter(Boolean).join("\n");}
 function mediaChips(el,items){
  el.replaceChildren();items.forEach((m,i)=>{
-  const chip=document.createElement("span");chip.className="iliam-attachment-chip";chip.append(document.createTextNode(m.kind+" "+(i+1)+" "));
+  const chip=document.createElement("span");chip.className="iliam-attachment-chip";
+  chip.append(document.createTextNode(m.kind+" "+(i+1)+(isDeviceMedia(m.url)?" · Device only":"")+" "));
+  if(m.kind==="Sketch"){const edit=document.createElement("button");edit.type="button";edit.className="cm-sketch-btn";edit.textContent="Edit sketch";edit.onclick=()=>openSketch(updated=>{const index=items.indexOf(m);if(index>=0){items[index]=updated;mediaChips(el,items);}},m);chip.append(edit);}
   const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Remove "+m.kind);
   remove.onclick=()=>{items.splice(i,1);mediaChips(el,items);};chip.append(remove);el.append(chip);
  });el.hidden=!items.length;
 }
-
 function mediaRender(node,raw,linkFn){
  const parsed=mediaParse(raw);if(parsed.text)linkFn(node,parsed.text);
  for(const m of parsed.items){
-  if(m.kind==="Image"){const img=document.createElement("img");img.className="iliam-media-img";img.src=m.url;img.alt="Shared image";img.loading="lazy";node.append(img);continue;}
-  const label=document.createElement("strong");label.textContent="Video";node.append(label);
-  const url=new URL(m.url);let id="";
-  if(/(^|\.)youtu\.be$/i.test(url.hostname))id=url.pathname.split("/")[1]||"";
-  if(/(^|\.)youtube\.com$/i.test(url.hostname))id=url.searchParams.get("v")||(url.pathname.match(/^\/(?:shorts|embed)\/([^/]+)/)||[])[1]||"";
-  if(/^[a-zA-Z0-9_-]{11}$/.test(id)){
-   const iframe=document.createElement("iframe");iframe.src="https://www.youtube-nocookie.com/embed/"+id;iframe.title="Shared video";iframe.allowFullscreen=true;iframe.loading="lazy";iframe.className="iliam-media-video";node.append(iframe);
-  }else if(/\.(mp4|webm|ogg)$/i.test(url.pathname)){
-   const video=document.createElement("video");video.src=m.url;video.controls=true;video.preload="metadata";video.className="iliam-media-video";node.append(video);
-  }else{const link=document.createElement("a");link.href=m.url;link.textContent="Watch video";link.target="_blank";link.rel="noopener noreferrer";node.append(link);}
+  if(m.kind==='Video'&&safeMediaUrl(m.url)){
+   const url=new URL(m.url);let id='';
+   if(/(^|\.)youtu\.be$/i.test(url.hostname))id=url.pathname.split('/')[1]||'';
+   if(/(^|\.)youtube\.com$/i.test(url.hostname))id=url.searchParams.get('v')||(url.pathname.match(/^\/(?:shorts|embed)\/([^/]+)/)||[])[1]||'';
+   if(/^[A-Za-z0-9_-]{11}$/.test(id)){const iframe=document.createElement('iframe');iframe.src='https://www.youtube-nocookie.com/embed/'+id;iframe.title='Shared video';iframe.allowFullscreen=true;iframe.loading='lazy';iframe.className='iliam-media-video';node.append(iframe);continue;}
+  }
+  const slot=document.createElement('div');slot.className='cm-attachment';slot.dataset.cmMedia=JSON.stringify(m);node.append(slot);
  }
 }
+
 const publicAttachments=[],publicChips=document.createElement("div");publicChips.className="iliam-attachment-chips";publicChips.hidden=true;$("pc-form").insertAdjacentElement("afterend",publicChips);
- let mediaKind="";
- function enterMedia(kind){mediaKind=kind;$("pc-media-entry").hidden=false;$("pc-media-url").value="";$("pc-media-url").placeholder="Paste "+kind.toLowerCase()+" address (https://...)";$("pc-media-add").textContent="Add "+kind;$("pc-media-url").focus();}
- $("pc-image").onclick=()=>enterMedia("Image");$("pc-video").onclick=()=>enterMedia("Video");
- $("pc-media-cancel").onclick=()=>{$("pc-media-entry").hidden=true;};
- $("pc-media-add").onclick=()=>{
- const url=safeUrl($("pc-media-url").value.trim());if(!url)return status("Enter a valid HTTP(S) address.");
- if(publicAttachments.length>=8)return status("Maximum eight attachments.");
- publicAttachments.push({kind:mediaKind,url});mediaChips(publicChips,publicAttachments);
- $("pc-media-entry").hidden=true;$("pc-text").focus();status("");
-};
+ function addPublicMedia(m){if(publicAttachments.length>=8)return status('Maximum eight attachments.');publicAttachments.push(m);mediaChips(publicChips,publicAttachments);status('');}
+ $("pc-image").onclick=()=>openMediaPicker('Image',addPublicMedia);
+ $("pc-video").onclick=()=>openMediaPicker('Video',addPublicMedia);
+ $("pc-sketch").onclick=()=>openSketch(addPublicMedia);
+ installMediaViewer();
+ new ResizeObserver(entries=>{$("pc-form").classList.toggle('is-compact',entries[0].contentRect.width<690);}).observe($("pc-form"));
  function clearReply(){reply=null;$("pc-reply-preview").hidden=true;}
  function startReply(m){
   reply={id:m.id,uid:m.uid,text:mediaParse(m.text).text.slice(0,180)};
@@ -194,7 +193,8 @@ const publicAttachments=[],publicChips=document.createElement("div");publicChips
  $("pc-form").onsubmit=async e=>{
   e.preventDefault();if(!user||!profile)return;
   const text=mediaPack($("pc-text").value,publicAttachments);if(!text)return;
- if(text.length>2000)return status("Message exceeds 2,000 characters including attachments.");
+ if(text.length>24000)return status("Message exceeds the media and sketch size limit.");
+  if(publicAttachments.some(m=>isDeviceMedia(m.url))&&!confirm("Device-only media will not be visible to other people. Send anyway?"))return;
   if(Date.now()-lastSent<2000)return status("Please wait two seconds between messages.");
   const uid=user.uid,btn=$("pc-send");btn.disabled=true;
   try{

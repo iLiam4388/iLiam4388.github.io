@@ -97,3 +97,12 @@
 .iliam-media-img{display:block;max-width:100%;max-height:350px;object-fit:contain;border-radius:10px;margin-top:6px}
 .iliam-media-video{display:block;width:min(100%,420px);aspect-ratio:16/9;border:0;border-radius:10px;background:#000;margin-top:6px}
 #postMediaAdd{padding:9px 13px;border:1px solid #6ddcff;background:#145573;color:#fff;border-radius:8px;cursor:pointer}
+
+#iliam-messages-ui .im-send{align-items:center;min-width:0}
+#iliam-messages-ui .im-send .im-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto}
+#iliam-messages-ui .im-send .im-btn svg{flex:none}
+#iliam-messages-ui .im-send.is-compact{gap:5px;padding:8px;flex-wrap:wrap}
+#iliam-messages-ui .im-send.is-compact .media-label{display:none}
+#iliam-messages-ui .im-send.is-compact .im-btn{padding:8px;min-width:36px}
+#iliam-messages-ui .im-send.is-compact .im-input{flex-basis:100%;order:-1}
+#iliam-messages-ui .im-bubble .cm-attachment{max-width:min(100%,540px);margin:7px 0}
