@@ -1,3 +1,4 @@
+import {S3Client,PutObjectCommand,GetObjectCommand,DeleteObjectsCommand,ListObjectsV2Command} from '@aws-sdk/client-s3';
 import express from 'express';
 import Stripe from 'stripe';
 import {initializeApp,cert} from 'firebase-admin/app';
@@ -183,6 +184,20 @@ const aiId=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{16,80}$/.test(s);
 const aiTitle=s=>typeof s==='string'&&s.trim()?s.trim().slice(0,80):'New conversation';
 function aiMeta(s){const d=s.data()||{};return {id:s.id,title:aiTitle(d.title),memory:typeof d.memory==='string'?d.memory:'',count:Number.isSafeInteger(d.count)?d.count:0,updatedAt:d.updatedAt?.toMillis?.()||0,localImport:d.localImport===true};}
 const aiTurnId=i=>String(i).padStart(10,'0');
+const r2Ready=()=>['R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','R2_BUCKET'].every(k=>process.env[k]);
+const r2=()=>new S3Client({region:'auto',endpoint:'https://'+process.env.R2_ACCOUNT_ID+'.r2.cloudflarestorage.com',credentials:{accessKeyId:process.env.R2_ACCESS_KEY_ID,secretAccessKey:process.env.R2_SECRET_ACCESS_KEY}});
+const imagePrefix=(uid,id)=>'liamgpt/'+encodeURIComponent(uid)+'/'+id+'/';
+const imageKey=(uid,id,seq)=>imagePrefix(uid,id)+aiTurnId(seq)+'.jpg';
+app.get('/ai-test/image/:id/:seq',aiUser,async(req,res)=>{
+ const {id,seq}=req.params,n=Number(seq);
+ if(!aiId(id)||!/^\d{1,10}$/.test(seq)||!Number.isSafeInteger(n))return res.sendStatus(400);
+ if(!r2Ready())return res.sendStatus(503);
+ try{const ref=aiChats(req.uid).doc(id),chat=await ref.get(),turn=await ref.collection('turns').doc(aiTurnId(n)).get();
+ if(!chat.exists||chat.data().deleted||turn.data()?.kind!=='image')return res.sendStatus(404);
+ const obj=await r2().send(new GetObjectCommand({Bucket:process.env.R2_BUCKET,Key:imageKey(req.uid,id,n)}));
+ res.set({'Content-Type':'image/jpeg','Cache-Control':'private, no-store'}).send(Buffer.from(await obj.Body.transformToByteArray()));
+ }catch(e){res.sendStatus(e.name==='NoSuchKey'?404:503);}
+});
 function aiTurn(d){
  if(!d||typeof d.prompt!=='string'||!d.prompt.trim()||d.prompt.length>4000||typeof d.answer!=='string'||!d.answer.trim()||d.answer.length>80000)throw Error('Invalid conversation turn');
  return {prompt:d.prompt,answer:d.answer,kind:d.kind==='image'?'image':'text',at:Number.isFinite(d.at)?d.at:Date.now(),...(d.kind==='image'&&typeof d.imagePrompt==='string'?{imagePrompt:d.imagePrompt.slice(0,1600)}:{})};
@@ -241,6 +256,7 @@ app.post('/ai-test/chat-action',aiUser,async(req,res)=>{
   }
   if(action==='delete'){
    await db.runTransaction(async tx=>{const current=await tx.get(ref);if(current.exists)tx.set(ref,{deleted:true,count:0,updatedAt:FieldValue.serverTimestamp()});});
+   if(r2Ready()){const client=r2();let page;do{const result=await client.send(new ListObjectsV2Command({Bucket:process.env.R2_BUCKET,Prefix:imagePrefix(req.uid,id),ContinuationToken:page}));if(result.Contents?.length)await client.send(new DeleteObjectsCommand({Bucket:process.env.R2_BUCKET,Delete:{Objects:result.Contents.map(x=>({Key:x.Key}))}}));page=result.NextContinuationToken;}while(page);}
    await db.recursiveDelete(ref.collection('turns'));
    return res.json({ok:true});
   }
@@ -294,7 +310,9 @@ app.post('/ai-test/generate',aiUser,async(req,res)=>{
   }
   const raw=data?.result?.image,b=typeof raw==='string'&&raw.length<8*1024*1024?Buffer.from(raw,'base64'):Buffer.alloc(0);
   if(b.length<100||b[0]!==255||b[1]!==216)throw Error('Invalid image');
-  return await finish('[Image generated; file stored on the generating device.]',{image:b.toString('base64')});
+  let synced=false;
+  if(r2Ready())try{await r2().send(new PutObjectCommand({Bucket:process.env.R2_BUCKET,Key:imageKey(req.uid,chatId,context.count),Body:b,ContentType:'image/jpeg'}));synced=true;}catch(e){console.warn('Image sync upload failed',e.name);}
+  return await finish(synced?'[Image generated.]':'[Image generated; file stored on the generating device.]',{image:b.toString('base64')});
  }catch(e){console.warn('LiamGPT request failed',e?.name||'Error');return res.status(502).json({error:'AI generation failed or timed out.',remaining});}
  finally{aiInflight.delete(req.uid);}
 });

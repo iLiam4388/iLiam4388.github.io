@@ -59,7 +59,12 @@ async function migrate(account,known,guard){
 async function reloadList(account){const data=await api(account,'/ai-test/chats');return Array.isArray(data.chats)?data.chats:[];}
 async function loadCloud(account,id){
  const data=await action(account,'get',id);
- return hydrate(data.chat,data.turns);
+ const c=hydrate(data.chat,data.turns);
+ const token=await account.getIdToken();
+ for(let i=0;i<data.turns.length;i++){const t=data.turns[i],m=c.messages[i*2+1];if(t.kind!=='image'||m.image instanceof Blob)continue;
+ try{const res=await fetch(backend+'/ai-test/image/'+encodeURIComponent(id)+'/'+t.seq,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});if(res.ok&&res.headers.get('content-type')?.startsWith('image/jpeg'))m.image=await res.blob();}catch{}
+ }
+ return c;
 }
 function install(c){const i=chats.findIndex(x=>x.id===c.id);if(i<0)chats.unshift(c);else chats[i]=c;active=c.id;cacheChat(c);}
 async function selectCloud(id){
