@@ -9,7 +9,7 @@ import {packFor,paidOrder,netCoins} from './payment-core.mjs';
 import {aiRoute,needsImageContext,safeChatAnswer} from './ai-routing.mjs';
 import {decodeGeneratedImage,activeImageReservations} from './ai-image-core.mjs';
 import {randomUUID} from 'node:crypto';
-import {proEntitled,selectProModel,PRO_MODEL} from './ai-pro-core.mjs';
+import {aiAccountAccess,selectProModel,PRO_MODEL} from './ai-pro-core.mjs';
 const key=process.env.STRIPE_API_KEY, signing=process.env.STRIPE_WEBHOOK_SECRET;
 const testers=new Set((process.env.TESTER_UIDS||'').split(',').map(x=>x.trim()).filter(Boolean));
 if(!/^(sk|rk)_test_/.test(key||'')||!signing?.startsWith('whsec_')||!testers.size)throw Error('Sandbox test key, webhook secret and tester allowlist are required.');
@@ -136,7 +136,7 @@ function aiHistory(value){
  });
 }
 function aiSystem(clock,model){
- return 'You are LiamGPT, an experimental AI assistant for iLiam. The actual current date and time from the server are '+clock.date+', '+clock.time+' ('+clock.tz+'). Use these rather than guessing from training data or prior messages. Your underlying model is '+(model===PRO_MODEL?'GPT-OSS 120B':'GPT-OSS 20B')+'. You have no live web access. Be accurate and clear. Admit uncertainty, never invent facts, and explain limitations when necessary. Only use the messages in this conversation. You cannot access other conversations or memories, or inspect generated images. LiamGPT includes a separate FLUX image generator accessible in Auto or Create image mode. You are currently running in Chat mode, without access to image generation or attachment tools. Never claim to have generated, drawn, attached, uploaded, displayed, or sent any image, never output an image placeholder or fake Markdown image link, and never promise to generate one later. If asked to produce an image, tell the user to select Create image mode. Only the separate image API and the browser can confirm that an image is available. Keep answers concise enough to finish within your response limit. LiamGPT Pro uses GPT-OSS 120B and higher personal usage limits. The current plan is '+(model===PRO_MODEL?'Pro model':'standard model')+'.';
+ return 'You are LiamGPT, an experimental AI assistant for iLiam. The actual current date and time from the server are '+clock.date+', '+clock.time+' ('+clock.tz+'). Use these rather than guessing from training data or prior messages. Your underlying model is '+(model===PRO_MODEL?'GPT-OSS 120B':'GPT-OSS 20B')+'. You have no live web access. Be accurate and clear. Admit uncertainty, never invent facts, and explain limitations when necessary. Only use the messages in this conversation. You cannot access other conversations or memories, or inspect generated images. LiamGPT includes a separate FLUX image generator accessible in Auto or Create image mode. You are currently running in Chat mode, without access to image generation or attachment tools. Never claim to have generated, drawn, attached, uploaded, displayed, or sent any image, never output an image placeholder or fake Markdown image link, and never promise to generate one later. If asked to produce an image, tell the user to select Create image mode. Only the separate image API and the browser can confirm that an image is available. Keep answers concise enough to finish within your response limit. LiamGPT supports GPT-OSS 120B for eligible accounts; usage limits depend on account access. The current plan is '+(model===PRO_MODEL?'Pro model':'standard model')+'.';
 }
 function aiDateQuestion(prompt){
  return /^(?:what(?:'s| is) (?:the (?:current )?date|today's date|the date today|the date right now)|what day (?:is it|is today)|(?:tell me|give me) (?:the (?:current )?date|today's date))\s*[?.!]*$/i.test(prompt.trim());
@@ -155,13 +155,13 @@ async function aiUser(req,res,next){
  }catch{return res.status(401).json({error:'Sign-in could not be verified. Sign in again.'});}
 }
 // All account data is scoped to the verified Firebase UID. Never trust a client-supplied UID.
-const aiDefaults={userText:100,userImage:7,globalText:802,globalImage:51,proText:25,proImage:7};
+const aiDefaults={userText:10,userImage:7,globalText:802,globalImage:51,proText:25,proImage:7};
 const aiConfig=db.collection('liamAiConfig').doc('limits');
 function aiLimitsFrom(data){
  const out={};for(const [key,def] of Object.entries(aiDefaults)){
   const value=(key==='globalText'&&data?.[key]===500)||(key==='globalImage'&&data?.[key]===50)?def:data?.[key];out[key]=Number.isSafeInteger(value)&&value>=0&&value<=100000?value:def;
  }
- for(const key of ['proText','proImage','globalText','globalImage'])out[key]=Math.min(out[key],aiDefaults[key]);
+ for(const key of ['userText','proText','proImage','globalText','globalImage'])out[key]=Math.min(out[key],aiDefaults[key]);
  return out;
 }
 function aiRefs(uid,day=aiDay()){const global=db.collection('liamAiDailyUsage').doc(day);return [global,global.collection('users').doc(uid)];}
@@ -173,21 +173,21 @@ function aiRemaining(g,u,l,uid){
 async function aiBudget(uid,kind,helper=false){
  const day=aiDay(),[global,user]=aiRefs(uid,day),reservationId=randomUUID();
  return db.runTransaction(async tx=>{
-  const [cfg,gs,us,ps]=await Promise.all([tx.get(aiConfig),tx.get(global),tx.get(user),tx.get(db.collection('liamGptProSubscriptions').doc(uid))]);
-  const pro=proEntitled(ps.data()),l=aiLimitsFrom(cfg.data());if(pro){l.userText=l.proText;l.userImage=l.proImage;}const limits={text:l.userText,image:l.userImage},remaining=aiRemaining(gs.data(),us.data(),l,uid);
-  if(!cfg.exists)tx.create(aiConfig,aiDefaults);else {const patch={};for(const key of ['proText','proImage','globalText','globalImage'])if(cfg.data()[key]!==l[key])patch[key]=l[key];if(Object.keys(patch).length)tx.set(aiConfig,patch,{merge:true});}
-  if(!kind||!remaining[kind])return {remaining,limits,pro,accepted:!kind};
-  if(helper&&kind==='image'&&(gs.data()?.text||0)>=l.globalText)return {remaining,limits,pro,accepted:false,helperBlocked:true};
+  const [cfg,gs,us,ps,adminDoc]=await Promise.all([tx.get(aiConfig),tx.get(global),tx.get(user),tx.get(db.collection('liamGptProSubscriptions').doc(uid)),tx.get(db.collection('admins').doc(uid))]);
+  const config=aiLimitsFrom(cfg.data()),{admin,pro,proAccess,text,image}=aiAccountAccess(config,adminDoc.exists,ps.data());const l={...config,userText:text,userImage:image};const limits={text,image},remaining=aiRemaining(gs.data(),us.data(),l,uid);
+  if(!cfg.exists)tx.create(aiConfig,aiDefaults);else {const patch={};for(const key of ['userText','proText','proImage','globalText','globalImage'])if(cfg.data()[key]!==config[key])patch[key]=config[key];if(Object.keys(patch).length)tx.set(aiConfig,patch,{merge:true});}
+  if(!kind||!remaining[kind])return {remaining,limits,pro,admin,proAccess,accepted:!kind};
+  if(helper&&kind==='image'&&(gs.data()?.text||0)>=l.globalText)return {remaining,limits,pro,admin,proAccess,accepted:false,helperBlocked:true};
   // Reserve a temporary image slot, not a credit. Expired slots never count as usage.
   // The helper still consumes a shared text request, as before.
   if(kind==='image'){
    const reservation={id:reservationId,uid,expires:Date.now()+180000,day};
    tx.set(global,{imageReservations:[...activeImageReservations(gs.data()?.imageReservations),reservation],...(helper?{text:FieldValue.increment(1)}:{})},{merge:true});
    remaining.image--;if(helper)remaining.text=Math.max(0,Math.min(remaining.text,l.globalText-(gs.data()?.text||0)-1));
-   return {remaining,limits,pro,accepted:true,reservation};
+   return {remaining,limits,pro,admin,proAccess,accepted:true,reservation};
   }
   tx.set(global,{text:FieldValue.increment(1)},{merge:true});tx.set(user,{text:FieldValue.increment(1)},{merge:true});
-  remaining.text--;return {remaining,limits,pro,accepted:true};
+  remaining.text--;return {remaining,limits,pro,admin,proAccess,accepted:true};
  });
 }
 async function releaseImageReservation(reservation){
@@ -294,7 +294,7 @@ app.post('/ai-test/chat-action',aiUser,async(req,res)=>{
 });
 
 app.get('/ai-test/status',aiUser,async(req,res)=>{
- try{const budget=await aiBudget(req.uid);res.json({configured:!!process.env.CLOUDFLARE_API_TOKEN&&/^[a-f0-9]{32}$/i.test(process.env.CLOUDFLARE_ACCOUNT_ID||''),remaining:budget.remaining,limits:budget.limits,pro:budget.pro,model:budget.pro?'GPT-OSS 120B':'GPT-OSS 20B'});}
+ try{const budget=await aiBudget(req.uid);res.json({configured:!!process.env.CLOUDFLARE_API_TOKEN&&/^[a-f0-9]{32}$/i.test(process.env.CLOUDFLARE_ACCOUNT_ID||''),remaining:budget.remaining,limits:budget.limits,pro:budget.pro,admin:budget.admin,proAccess:budget.proAccess,model:budget.proAccess?'GPT-OSS 120B':'GPT-OSS 20B'});}
  catch{return res.status(503).json({error:'AI usage service unavailable.'});}
 });
 app.post('/ai-test/generate',aiUser,async(req,res)=>{
@@ -312,9 +312,9 @@ app.post('/ai-test/generate',aiUser,async(req,res)=>{
   if(expectedCount!==undefined&&context.count!==expectedCount)return res.status(409).json({error:'Conversation changed. Reload it before retrying.'});
   const kind=aiRoute(mode,prompt,context.previousKind,context.history),helper=kind==='image'&&needsImageContext(prompt,context.previousKind,context.history.length>0);
   const budget=await aiBudget(req.uid,kind,helper);remaining=budget.remaining;reservation=budget.reservation;
-  const chosenModel=selectProModel(req.body?.model,budget.pro);
+  const chosenModel=selectProModel(req.body?.model,budget.proAccess);
   let imagePrompt=prompt.trim();
-  const finish=async(answer,extra={})=>{const turn=aiTurn({prompt:prompt.trim(),answer,kind,at:Date.now(),...(kind==='image'?{imagePrompt}:{})});const seq=await aiSaveTurn(ref,turn,context.count,reservation);committed=true;return res.json({kind,...extra,turn:{...turn,seq},remaining,limits:budget.limits,pro:budget.pro,model:chosenModel===PRO_MODEL?'pro':'free'});};
+  const finish=async(answer,extra={})=>{const turn=aiTurn({prompt:prompt.trim(),answer,kind,at:Date.now(),...(kind==='image'?{imagePrompt}:{})});const seq=await aiSaveTurn(ref,turn,context.count,reservation);committed=true;return res.json({kind,...extra,turn:{...turn,seq},remaining,limits:budget.limits,pro:budget.pro,admin:budget.admin,proAccess:budget.proAccess,model:chosenModel===PRO_MODEL?'pro':'free'});};
   if(!budget.accepted)return res.status(429).json({error:budget.helperBlocked?'Shared text allowance reached. Describe the image subject explicitly to generate without a context rewrite.':'Daily personal or shared LiamGPT limit reached.',remaining});
   if(kind==='text'&&aiDateQuestion(prompt)){const answer='Today is '+clock.date+' ('+clock.tz+').';return await finish(answer,{text:answer});}
   const base='https://api.cloudflare.com/client/v4/accounts/'+id+'/ai/';
@@ -343,7 +343,7 @@ app.post('/ai-test/generate',aiUser,async(req,res)=>{
   const seq=await aiSaveTurn(ref,turn,context.count,reservation);committed=true;
   let synced=false;
   if(r2Ready())try{await r2().send(new PutObjectCommand({Bucket:process.env.R2_BUCKET,Key:imageKey(req.uid,chatId,seq),Body:b,ContentType:'image/jpeg'}),{abortSignal:AbortSignal.timeout(12000)});synced=true;}catch(e){console.warn('Image sync upload failed',e.name);}
-  return res.json({kind,image:b.toString('base64'),synced,turn:{...turn,seq},remaining,limits:budget.limits,pro:budget.pro,model:chosenModel===PRO_MODEL?'pro':'free'});
+  return res.json({kind,image:b.toString('base64'),synced,turn:{...turn,seq},remaining,limits:budget.limits,pro:budget.pro,admin:budget.admin,proAccess:budget.proAccess,model:chosenModel===PRO_MODEL?'pro':'free'});
  }catch(e){
   console.warn('LiamGPT request failed',e?.name||'Error');
   if(reservation&&!committed){
