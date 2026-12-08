@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test payment-core.test.mjs live-core.test.mjs chest-core.test.mjs ai-pro-core.test.mjs",
+    "test": "node --test *.test.mjs",
     "start:live": "node live-server.mjs"
   },
   "engines": {
@@ -14,6 +14,7 @@
     "express": "^5.1.0",
     "firebase-admin": "^13.5.0",
     "stripe": "23.2.0",
-    "@aws-sdk/client-s3": "^3.750.0"
+    "@aws-sdk/client-s3": "^3.750.0",
+    "jpeg-js": "^0.4.4"
   }
 }
