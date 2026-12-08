@@ -279,7 +279,7 @@ app.post('/ai-test/chat-action',aiUser,async(req,res)=>{
   const s=await ref.get();if(!s.exists||(s.data().deleted&&action!=='delete'))return res.status(404).json({error:'Conversation not found.'});
   if(action==='get'){
    const all=await ref.collection('turns').orderBy('seq','asc').get();
-   return res.json({chat:aiMeta(s),turns:all.docs.map(x=>x.data())});
+   return res.json({chat:aiMeta(s),turns:all.docs.map(x=>{const t=x.data();return t.kind==='image'?t:{...t,answer:safeChatAnswer(t.answer)};})});
   }
   if(action==='delete'){
    await db.runTransaction(async tx=>{const current=await tx.get(ref);if(current.exists)tx.set(ref,{deleted:true,count:0,updatedAt:FieldValue.serverTimestamp()});});
@@ -298,9 +298,9 @@ app.get('/ai-test/status',aiUser,async(req,res)=>{
  catch{return res.status(503).json({error:'AI usage service unavailable.'});}
 });
 app.post('/ai-test/generate',aiUser,async(req,res)=>{
- const mode=req.body?.kind,prompt=req.body?.prompt,chatId=req.body?.chatId;
+ const mode=req.body?.kind,prompt=req.body?.prompt,chatId=req.body?.chatId,expectedCount=req.body?.expectedCount;
  if(!['auto','text','image'].includes(mode)||typeof prompt!=='string'||!prompt.trim()||prompt.length>1000)return res.status(400).json({error:'Enter a prompt of 1–1000 characters.'});
- if(!aiId(chatId))return res.status(400).json({error:'Refresh LiamGPT and select a conversation.'});
+ if(!aiId(chatId)||expectedCount!==undefined&&(!Number.isSafeInteger(expectedCount)||expectedCount<0))return res.status(400).json({error:'Refresh LiamGPT and select a conversation.'});
  const ref=aiChats(req.uid).doc(chatId);
  const clock=aiClock(req.body?.timezone),id=process.env.CLOUDFLARE_ACCOUNT_ID||'',token=process.env.CLOUDFLARE_API_TOKEN||'';
  if(!token||!/^[a-f0-9]{32}$/i.test(id))return res.status(503).json({error:'AI not configured'});
@@ -309,6 +309,7 @@ app.post('/ai-test/generate',aiUser,async(req,res)=>{
  aiInflight.add(req.uid);let remaining,reservation,committed=false;
  try{
   const context=await aiContext(ref);if(!context)return res.status(404).json({error:'Conversation not found. Refresh your chats.'});
+  if(expectedCount!==undefined&&context.count!==expectedCount)return res.status(409).json({error:'Conversation changed. Reload it before retrying.'});
   const kind=aiRoute(mode,prompt,context.previousKind,context.history),helper=kind==='image'&&needsImageContext(prompt,context.previousKind,context.history.length>0);
   const budget=await aiBudget(req.uid,kind,helper);remaining=budget.remaining;reservation=budget.reservation;
   const chosenModel=selectProModel(req.body?.model,budget.pro);
