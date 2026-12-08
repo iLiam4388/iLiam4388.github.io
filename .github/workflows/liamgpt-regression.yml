@@ -1,0 +1,26 @@
+name: LiamGPT regression tests
+on:
+  pull_request:
+    paths:
+      - 'payments-server/**'
+      - 'liamgpt.js'
+      - 'liamgpt.html'
+      - '.github/workflows/liamgpt-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+        working-directory: payments-server
+      - run: npm test
+        working-directory: payments-server
+      - run: |
+          node --check payments-server/server.mjs
+          node --input-type=module --check < liamgpt.js
