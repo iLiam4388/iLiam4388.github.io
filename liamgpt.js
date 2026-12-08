@@ -8,7 +8,7 @@ function icon(name){const s=document.createElementNS(SVG,'svg'),u=document.creat
 function label(el,name,text){el.replaceChildren(icon(name),document.createTextNode(text));}
 
 let user=null,chats=[],active=null,mode='auto',ready=false,busy=false,remaining=null,epoch=0,dbPromise=null,saveQueue=Promise.resolve(),urls=[],limits={text:100,image:7},loaded=false,localCache=[];
-let pro=false,modelChoice='free',billing=null,billingBusy=false;
+let pro=false,modelChoice='free',billing=null,billingBusy=false,retry=null;
 const liveBackend='https://iliam-payments-live.onrender.com';
 const clock=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
 function dbOpen(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{const r=indexedDB.open('liamgpt-local',1);r.onupgradeneeded=()=>r.result.createObjectStore('accounts');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});return dbPromise;}
@@ -20,19 +20,30 @@ function history(c){const out=[];if(!Array.isArray(c?.messages))return out;let b
 function setSidebar(show){document.querySelector('.layout').classList.toggle('collapsed',!show);$('toggle-history').setAttribute('aria-expanded',String(show));}
 $('toggle-history').onclick=()=>setSidebar($('toggle-history').getAttribute('aria-expanded')!=='true');setSidebar(!matchMedia('(max-width:650px)').matches);
 function renderUsage(){$('quota').replaceChildren();if(!remaining){$('quota').textContent='Usage unavailable';return;}for(const [k,max,label] of [['text',limits.text,'Messages'],['image',limits.image,'Images']]){const row=document.createElement('div');row.className='usage-row';row.textContent=label+': '+remaining[k]+' / '+max+' available';const meter=document.createElement('div'),fill=document.createElement('span');meter.className='meter';fill.style.width=Math.max(0,Math.min(100,remaining[k]/Math.max(1,max)*100))+'%';meter.append(fill);row.append(meter);$('quota').append(row);}}
-function update(){const c=selected();$('model-select').disabled=!user||!loaded||busy||billingBusy;$('upgrade-pro').disabled=billingBusy;syncModelUI();$('send').disabled=!ready||!loaded||!c||busy||(mode==='auto'?(remaining?.text===0&&remaining?.image===0):remaining?.[mode]===0);$('new-chat').disabled=!user||!loaded||busy;$('delete-chat').disabled=!c||busy||!loaded;$('rename-chat').disabled=!c||busy||!loaded;$('memory-chat').disabled=!c||busy||!loaded;$('auto-mode').disabled=busy;$('char-count').textContent=$('prompt').value.length+' / 1000';$('text-mode').disabled=busy;$('image-mode').disabled=busy;$('prompt').disabled=!user||busy||!loaded;renderUsage();}
+function update(){const c=selected();$('retry').hidden=!retry||retry.chatId!==active||retry.mode!==mode||retry.prompt!==$('prompt').value.trim();$('retry').disabled=busy||!ready||!loaded;$('model-select').disabled=!user||!loaded||busy||billingBusy;$('upgrade-pro').disabled=billingBusy;syncModelUI();$('send').disabled=!ready||!loaded||!c||busy||(mode==='auto'?(remaining?.text===0&&remaining?.image===0):remaining?.[mode]===0);$('new-chat').disabled=!user||!loaded||busy;$('delete-chat').disabled=!c||busy||!loaded;$('rename-chat').disabled=!c||busy||!loaded;$('memory-chat').disabled=!c||busy||!loaded;$('auto-mode').disabled=busy;$('char-count').textContent=$('prompt').value.length+' / 1000';$('text-mode').disabled=busy;$('image-mode').disabled=busy;$('prompt').disabled=!user||busy||!loaded;renderUsage();}
 function textContent(el,value){const pieces=value.split(/(```[\s\S]*?```)/g);for(const piece of pieces){if(piece.startsWith('```')&&piece.endsWith('```')){const p=document.createElement('pre');p.textContent=piece.slice(3,-3).replace(/^[a-zA-Z0-9_+-]+\n/,'');el.append(p);}else{const lines=piece.split(/(\*\*[^*]+\*\*)/g);for(const part of lines){if(part.startsWith('**')&&part.endsWith('**')){const b=document.createElement('strong');b.textContent=part.slice(2,-2);el.append(b);}else el.append(document.createTextNode(part));}}}}
 function labelAction(el,name,text){label(el,name,text);}
-function bubble(m){const el=document.createElement('article'),label=document.createElement('div'),content=document.createElement('div');el.className='bubble'+(m.role==='user'?' mine':'');label.className='sender';label.append(icon(m.role==='user'?'user':'spark'),document.createTextNode(m.role==='user'?'You':'LiamGPT'));content.className='content';textContent(content,m.text);el.append(label,content);if(m.image instanceof Blob){const url=URL.createObjectURL(m.image);urls.push(url);const img=document.createElement('img');img.src=url;img.alt='Generated image';el.append(img);const actions=document.createElement('div'),link=document.createElement('a');actions.className='actions';link.href=url;link.download='liamgpt-image.jpg';labelAction(link,'download','Download image');actions.append(link);el.append(actions);}else if(m.role==='assistant'){const actions=document.createElement('div'),copy=document.createElement('button');actions.className='actions';labelAction(copy,'copy','Copy');copy.onclick=async()=>{try{await navigator.clipboard.writeText(m.text);labelAction(copy,'check','Copied');}catch{labelAction(copy,'copy','Copy unavailable');}};actions.append(copy);el.append(actions);}return el;}
-function render(pending){for(const url of urls)URL.revokeObjectURL(url);urls=[];const c=selected();$('chat-title').textContent=c?.title||'New conversation';$('chats').replaceChildren();for(const item of chats){const b=document.createElement('button');b.className='chat-entry';label(b,'chat',item.title);b.setAttribute('aria-current',String(item.id===active));b.disabled=busy;b.onclick=()=>{if(!busy)void selectCloud(item.id);};$('chats').append(b);}
+async function verifiedImage(blob){
+ if(!(blob instanceof Blob)||blob.type!=='image/jpeg'||blob.size<100||blob.size>=8*1024*1024)throw Error('The image response was missing or invalid.');
+ const url=URL.createObjectURL(blob),img=new Image();
+ try{img.src=url;await img.decode();if(!img.naturalWidth||!img.naturalHeight)throw Error('Empty image');return blob;}
+ catch{throw Error('The returned image could not be displayed.');}
+ finally{URL.revokeObjectURL(url);}
+}
+function imageFromResponse(raw){
+ if(typeof raw!=='string'||raw.length<100||raw.length>=8*1024*1024)throw Error('The image response was missing or invalid.');
+ return verifiedImage(new Blob([Uint8Array.from(atob(raw),x=>x.charCodeAt(0))],{type:'image/jpeg'}));
+}
+function bubble(m){const el=document.createElement('article'),label=document.createElement('div'),content=document.createElement('div');el.className='bubble'+(m.role==='user'?' mine':'');label.className='sender';label.append(icon(m.role==='user'?'user':'spark'),document.createTextNode(m.role==='user'?'You':'LiamGPT'));content.className='content';const isImage=m.kind==='image'||m.image instanceof Blob;textContent(content,isImage?(m.image instanceof Blob?'Loading image…':'Image unavailable on this device.'):m.text);el.append(label,content);if(m.image instanceof Blob){const url=URL.createObjectURL(m.image);urls.push(url);const img=document.createElement('img');img.alt='Generated image';el.append(img);const actions=document.createElement('div'),link=document.createElement('a');actions.className='actions';link.href=url;link.download='liamgpt-image.jpg';labelAction(link,'download','Download image');actions.append(link);el.append(actions);link.hidden=true;img.onload=()=>{content.textContent='Generated image';link.hidden=false;};img.onerror=()=>{content.textContent='Image could not be displayed. Reload the conversation to try again.';img.hidden=true;link.hidden=true;};img.src=url;}else if(isImage){const actions=document.createElement('div'),again=document.createElement('button');actions.className='actions';again.type='button';labelAction(again,'image','Retry loading image');again.disabled=busy;again.onclick=()=>void selectCloud(active);actions.append(again);el.append(actions);}else if(m.role==='assistant'){const actions=document.createElement('div'),copy=document.createElement('button');actions.className='actions';labelAction(copy,'copy','Copy');copy.onclick=async()=>{try{await navigator.clipboard.writeText(m.text);labelAction(copy,'check','Copied');}catch{labelAction(copy,'copy','Copy unavailable');}};actions.append(copy);el.append(actions);}return el;}
+function render(pending,pendingMode=mode){for(const url of urls)URL.revokeObjectURL(url);urls=[];const c=selected();$('chat-title').textContent=c?.title||'New conversation';$('chats').replaceChildren();for(const item of chats){const b=document.createElement('button');b.className='chat-entry';label(b,'chat',item.title);b.setAttribute('aria-current',String(item.id===active));b.disabled=busy;b.onclick=()=>{if(!busy)void selectCloud(item.id);};$('chats').append(b);}
  const root=$('messages');root.replaceChildren();if(!c?.messages?.length&&!pending){const empty=document.createElement('div');empty.className='empty';const h=document.createElement('h2');h.textContent='What’s on your mind?';const p=document.createElement('p');p.textContent='Ask LiamGPT anything. Auto mode chooses chat or image generation from your request.';const emblem=document.createElement('div');emblem.className='empty-logo';emblem.append(icon('spark'));empty.append(emblem,h,p);const examples=document.createElement('div');examples.className='examples';for(const [ic,title,kind,prompt] of [['chat','Explore an idea','auto','Explain something interesting about space.'],['edit','Help me write','auto','Help me write a short story.']]){const b=document.createElement('button');b.type='button';label(b,ic,title);b.disabled=!user||busy||!loaded;b.onclick=()=>{setMode(kind);$('prompt').value=prompt;update();$('prompt').focus();};examples.append(b);}empty.append(examples);root.append(empty);}else for(const m of c?.messages||[])root.append(bubble(m));
- if(pending){const wait=bubble({role:'assistant',text:mode==='image'?'Creating your image…':mode==='auto'?'LiamGPT is working…':'Thinking…'});wait.classList.add('pending');wait.querySelector('.actions')?.remove();const dots=document.createElement('span');dots.className='typing';dots.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)dots.append(document.createElement('i'));wait.append(dots);root.append(bubble({role:'user',text:pending}),wait);}
+ if(pending){const wait=bubble({role:'assistant',text:pendingMode==='image'?'Creating your image…':pendingMode==='auto'?'Auto is processing your request…':'Thinking…'});wait.classList.add('pending');wait.setAttribute('aria-busy','true');wait.querySelector('.actions')?.remove();const dots=document.createElement('span');dots.className='typing';dots.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)dots.append(document.createElement('i'));wait.append(dots);root.append(bubble({role:'user',text:pending}),wait);}
  const total=c?.messages?.length||0,used=c?history(c).length:0;$('context-note').textContent=total>used?'Using '+used+' recent messages · older messages saved in Firebase':(c?.memory?'Conversation memory bank active':'Conversation-only memory');root.scrollTop=root.scrollHeight;update();}
-async function api(account,path,body){const token=await account.getIdToken();const res=await fetch((path.startsWith('/pro/')?liveBackend:backend)+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(90000)});const data=await res.json().catch(()=>null);if(!res.ok){const e=Error(data?.error||'Server HTTP '+res.status);e.remaining=data?.remaining;throw e;}return data;}
+async function api(account,path,body){const token=await account.getIdToken();const res=await fetch((path.startsWith('/pro/')?liveBackend:backend)+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(120000)});const data=await res.json().catch(()=>null);if(!res.ok){const e=Error(data?.error||'Server HTTP '+res.status);e.remaining=data?.remaining;throw e;}return data;}
 async function action(account,kind,id,extra={}){return api(account,'/ai-test/chat-action',{action:kind,id,...extra});}
 function hydrate(meta,turns){
  const old=localCache.find(c=>c.id===meta.id),messages=[];
- for(const t of turns){const pos=messages.length;messages.push({role:'user',text:t.prompt});const m={role:'assistant',text:t.answer};
+ for(const t of turns){const pos=messages.length;messages.push({role:'user',text:t.prompt});const m={role:'assistant',text:t.answer,kind:t.kind};
   const prev=old?.messages?.[pos+1];if(t.kind==='image'&&prev?.image instanceof Blob&&old.messages[pos]?.text===t.prompt)m.image=prev.image;
   messages.push(m);}
  return {...meta,messages};
@@ -62,11 +73,11 @@ async function loadCloud(account,id){
  const c=hydrate(data.chat,data.turns);
  const token=await account.getIdToken();
  for(let i=0;i<data.turns.length;i++){const t=data.turns[i],m=c.messages[i*2+1];if(t.kind!=='image'||m.image instanceof Blob)continue;
- try{const res=await fetch(backend+'/ai-test/image/'+encodeURIComponent(id)+'/'+t.seq,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});if(res.ok&&res.headers.get('content-type')?.startsWith('image/jpeg'))m.image=await res.blob();}catch{}
+ try{const res=await fetch(backend+'/ai-test/image/'+encodeURIComponent(id)+'/'+t.seq,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});if(res.ok&&res.headers.get('content-type')?.startsWith('image/jpeg'))m.image=await verifiedImage(await res.blob());}catch{}
  }
  return c;
 }
-function install(c){const i=chats.findIndex(x=>x.id===c.id);if(i<0)chats.unshift(c);else chats[i]=c;active=c.id;cacheChat(c);}
+function install(c){const i=chats.findIndex(x=>x.id===c.id);if(i<0)chats.unshift(c);else chats[i]=c;if(active!==c.id)retry=null;active=c.id;cacheChat(c);}
 async function selectCloud(id){
  if(!user||busy||!loaded)return;const account=user,token=epoch;busy=true;update();$('status').textContent='Loading conversation…';
  try{const list=await reloadList(account),c=await loadCloud(account,id);if(token!==epoch)return;chats=list;install(c);$('prompt').value='';$('status').textContent='';if(matchMedia('(max-width:650px)').matches)setSidebar(false);}
@@ -75,7 +86,7 @@ async function selectCloud(id){
 }
 async function createCloud(account){const id=crypto.randomUUID(),data=await action(account,'create',id);return {...data.chat,messages:[]};}
 onAuthStateChanged(auth,async account=>{
- const id=++epoch;user=account;mode='auto';pro=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;$('prompt').value='';$('login').hidden=!!account;setMode('auto');render();
+ const id=++epoch;user=account;mode='auto';retry=null;pro=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;$('prompt').value='';$('login').hidden=!!account;setMode('auto');render();
  if(!account){$('status').textContent='Sign in to iLiam to start chatting.';return;}
  $('status').textContent='Syncing conversations…';
  let previous=null;try{previous=await load(account.uid);}catch(e){if(id===epoch)$('status').textContent='Could not open the local image cache.';}
@@ -106,23 +117,48 @@ $('delete-chat').onclick=()=>{const c=selected();if(!c||busy||!confirm('Delete t
 $('memory-chat').onclick=()=>{const c=selected();if(!c||busy)return;$('memory-input').value=c.memory||'';$('memory-dialog').showModal();};
 $('memory-cancel').onclick=()=>$('memory-dialog').close();
 $('memory-form').onsubmit=e=>{e.preventDefault();const c=selected(),memory=$('memory-input').value;if(!c||busy)return;$('memory-dialog').close();void changeChat(async(account,ok)=>{const r=await action(account,'memory',c.id,{memory});if(ok()){Object.assign(c,r.chat);cacheChat(c);}});};
-$('prompt').addEventListener('input',update);
-function setMode(next){mode=next;for(const k of ['auto','text','image'])$(k+'-mode').setAttribute('aria-pressed',String(mode===k));$('prompt').placeholder=mode==='image'?'Describe anything to generate…':mode==='auto'?'Ask anything or request an image…':'Message LiamGPT…';update();}
+$('prompt').addEventListener('input',()=>{if(retry&&retry.prompt!==$('prompt').value.trim())retry=null;update();});
+function setMode(next){if(mode!==next)retry=null;mode=next;for(const k of ['auto','text','image'])$(k+'-mode').setAttribute('aria-pressed',String(mode===k));$('prompt').placeholder=mode==='image'?'Describe anything to generate…':mode==='auto'?'Ask anything or request an image…':'Message LiamGPT…';update();}
 for(const k of ['auto','text','image'])$(k+'-mode').onclick=()=>setMode(k);
 $('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('send').disabled)$('form').requestSubmit();}});
+$('retry').onclick=()=>{if(retry&&retry.chatId===active&&retry.mode===mode&&!busy){$('prompt').value=retry.prompt;update();$('form').requestSubmit();}};
 $('form').onsubmit=async e=>{
  e.preventDefault();const prompt=$('prompt').value.trim(),c=selected();
  if(!prompt||!c||!ready||!loaded||busy||!user||$('send').disabled)return;
- const account=user,id=epoch,kind=mode;busy=true;$('prompt').value='';$('status').textContent='Generating…';render(prompt);
+ const account=user,id=epoch,kind=mode,expectedCount=c.messages.length/2;
+ retry=null;busy=true;$('prompt').value='';$('status').textContent=kind==='image'?'Generating your image…':kind==='auto'?'Auto is choosing the right response…':'Generating response…';render(prompt,kind);
  try{
-  const r=await api(account,'/ai-test/generate',{kind,prompt,chatId:c.id,timezone:clock(),model:modelChoice});if(id!==epoch)return;
+  const r=await api(account,'/ai-test/generate',{kind,prompt,chatId:c.id,expectedCount,timezone:clock(),model:modelChoice});if(id!==epoch)return;
+  if(!r?.turn||!['text','image'].includes(r.kind)||r.turn.kind!==r.kind||typeof r.turn.answer!=='string')throw Error('Unexpected AI response.');
   remaining=r.remaining;limits=r.limits||limits;pro=r.pro===true;if(!pro)modelChoice='free';
-  const answer={role:'assistant',text:r.turn.answer};if(r.kind==='image'){const bytes=Uint8Array.from(atob(r.image),x=>x.charCodeAt(0));answer.image=new Blob([bytes],{type:'image/jpeg'});}
+  const answer={role:'assistant',text:r.turn.answer,kind:r.kind};
+  if(r.kind==='image')answer.image=await imageFromResponse(r.image);
+  if(id!==epoch)return;
   if(c.messages.length/2===r.turn.seq){if(!c.messages.length&&c.title==='New conversation')c.title=prompt.slice(0,80);c.messages.push({role:'user',text:r.turn.prompt},answer);c.count=r.turn.seq+1;cacheChat(c);}
   else{const fresh=await loadCloud(account,c.id);if(id!==epoch)return;const m=fresh.messages[r.turn.seq*2+1];if(m&&answer.image)m.image=answer.image;install(fresh);}
-  $('status').textContent=kind==='auto'?(r.kind==='image'?'Auto selected Image generation.':'Auto selected Chat.'):'';
- }catch(e){if(id===epoch){if(e.remaining)remaining=e.remaining;$('prompt').value=prompt;$('status').textContent=e.message;}}
- finally{if(id===epoch){busy=false;render();$('prompt').focus();}}
+  $('status').textContent=r.kind==='image'?(r.synced===false?'Image saved locally; cross-device sync unavailable.':kind==='auto'?'Auto selected Image generation.':''):kind==='auto'?'Auto selected Chat.':'';
+ }catch(e){
+  if(id!==epoch)return;
+  if(e.remaining)remaining=e.remaining;
+  // A timeout or malformed response might arrive after a turn has committed.
+  // Check cloud history before enabling a retry so it cannot duplicate a saved image.
+  let recovered=false,changed=false;
+  try{
+   const fresh=await loadCloud(account,c.id);if(id!==epoch)return;
+   if(fresh.messages.length/2>expectedCount){
+    install(fresh);changed=true;
+    const u=fresh.messages[expectedCount*2],a=fresh.messages[expectedCount*2+1];
+    if(u?.text===prompt&&a){
+     recovered=true;
+     $('status').textContent=a.kind==='image'&&!(a.image instanceof Blob)?'The image could not be displayed. Use Retry loading image in the conversation.':'Recovered your response from the saved conversation.';
+    }else $('status').textContent='Conversation changed on another device. Review it before sending again.';
+   }
+  }catch{}
+  if(id!==epoch)return;
+  try{const quota=await api(account,'/ai-test/status');if(id!==epoch)return;remaining=quota.remaining;limits=quota.limits||limits;pro=quota.pro===true;if(!pro)modelChoice='free';}catch{}
+  if(id!==epoch)return;
+  if(!recovered&&!changed){$('prompt').value=prompt;retry={chatId:c.id,mode:kind,prompt};$('status').textContent=(e?.name==='TimeoutError'?'The request timed out.':e.message||'Generation failed.')+' Retry when ready.';}
+ }finally{if(id===epoch){busy=false;render();$('prompt').focus();}}
 };
 window.addEventListener('pagehide',()=>{for(const url of urls)URL.revokeObjectURL(url);});
 
