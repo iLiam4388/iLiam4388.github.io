@@ -178,6 +178,23 @@ body{
 <link rel="stylesheet" href="account-widget.css?v=20261207-2">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="nav-badges.css?v=1">
+<style>
+/* Match the Community account dialog on the homepage. */
+#iliam-login-overlay{box-sizing:border-box;padding:20px;background:#000014db;backdrop-filter:blur(8px)}
+#iliam-login-overlay *{box-sizing:border-box}
+#iliam-login-overlay .login-card{width:min(700px,100%);max-height:88vh;padding:26px;border:3px solid #fff;border-radius:24px;background:linear-gradient(#ff9cff,#b800e8);box-shadow:0 0 30px #ff66ff,0 0 60px cyan}
+#iliam-login-overlay h2{font-size:1.5em;margin:.83em 0}
+#iliam-login-overlay .login-close{display:none}
+#iliam-login-overlay .login-tabs{gap:10px;margin:12px 0 18px}
+#iliam-login-overlay .login-tab{flex:none;padding:8px 12px;border:2px solid #fff;border-radius:12px;background:#0004;color:#fff;font-weight:bold}
+#iliam-login-overlay .login-tab.active{background:#126f91;box-shadow:0 0 12px cyan}
+#iliam-login-overlay label{font-size:inherit;color:#fff;margin:15px 0 7px;font-weight:bold}
+#iliam-login-overlay input{padding:14px;border:3px solid #fff;border-radius:14px;background:#fff;color:#111}
+#iliam-login-overlay input:focus{border-color:#fff;box-shadow:0 0 15px cyan}
+#iliam-login-overlay .login-submit{width:auto;margin-top:14px;padding:13px 26px;border:0;border-radius:15px;background:linear-gradient(#66ff99,#00aa44);color:#fff;box-shadow:0 0 15px lime,0 0 25px cyan}
+#iliam-login-overlay .login-hint,#iliam-login-overlay .login-error{font-size:13px;opacity:.9;line-height:1.45;color:#fff;min-height:0}
+@media(max-width:650px){#iliam-login-overlay .login-tab{font-size:13px}}
+</style>
 </head>
 
 <body>
@@ -241,7 +258,7 @@ body{
 
 <footer class="footer">© <span data-copyright-year>2026</span> iLiam</footer>
 <script type="module" src="nav-badges.js?v=22"></script>
-<script type="module" src="account-widget.js?v=20261207-2"></script>
+<script type="module" src="account-widget.js?v=20261208-1"></script>
 <script type="module" src="reviews.js?v=classic-3"></script>
 <script type="module" src="site-notifications.js?v=21"></script>
 <script type="module" src="iliam-sitewide-calls.js?v=1"></script>
