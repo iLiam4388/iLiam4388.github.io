@@ -7,8 +7,8 @@ const SVG='http://www.w3.org/2000/svg';
 function icon(name){const s=document.createElementNS(SVG,'svg'),u=document.createElementNS(SVG,'use');s.setAttribute('class','lg-icon');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.75');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');u.setAttribute('href','#lg-'+name);s.append(u);return s;}
 function label(el,name,text){el.replaceChildren(icon(name),document.createTextNode(text));}
 
-let user=null,chats=[],active=null,mode='auto',ready=false,busy=false,remaining=null,epoch=0,dbPromise=null,saveQueue=Promise.resolve(),urls=[],limits={text:100,image:7},loaded=false,localCache=[];
-let pro=false,modelChoice='free',billing=null,billingBusy=false,retry=null;
+let user=null,chats=[],active=null,mode='auto',ready=false,busy=false,remaining=null,epoch=0,dbPromise=null,saveQueue=Promise.resolve(),urls=[],limits={text:10,image:7},loaded=false,localCache=[];
+let pro=false,admin=false,proAccess=false,modelChoice='free',billing=null,billingBusy=false,retry=null;
 const liveBackend='https://iliam-payments-live.onrender.com';
 const clock=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
 function dbOpen(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{const r=indexedDB.open('liamgpt-local',1);r.onupgradeneeded=()=>r.result.createObjectStore('accounts');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});return dbPromise;}
@@ -86,7 +86,7 @@ async function selectCloud(id){
 }
 async function createCloud(account){const id=crypto.randomUUID(),data=await action(account,'create',id);return {...data.chat,messages:[]};}
 onAuthStateChanged(auth,async account=>{
- const id=++epoch;user=account;mode='auto';retry=null;pro=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;$('prompt').value='';$('login').hidden=!!account;setMode('auto');render();
+ const id=++epoch;user=account;mode='auto';retry=null;pro=false;admin=false;proAccess=false;modelChoice='free';limits={text:10,image:7};billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;$('prompt').value='';$('login').hidden=!!account;setMode('auto');render();
  if(!account){$('status').textContent='Sign in to iLiam to start chatting.';return;}
  $('status').textContent='Syncing conversations…';
  let previous=null;try{previous=await load(account.uid);}catch(e){if(id===epoch)$('status').textContent='Could not open the local image cache.';}
@@ -101,7 +101,7 @@ onAuthStateChanged(auth,async account=>{
   const c=preferred?await loadCloud(account,preferred.id):await createCloud(account);
   if(id!==epoch)return;install(c);loaded=true;render();
   await checkProReturn(account,id);if(id!==epoch)return;
-  const s=await api(account,'/ai-test/status');if(id!==epoch)return;remaining=s.remaining;limits=s.limits||limits;pro=s.pro===true;modelChoice=pro?'pro':'free';ready=s.configured;$('status').textContent=ready?'':'AI not configured.';if(new URLSearchParams(location.search).get('upgrade')==='1')showUpgrade();
+  const s=await api(account,'/ai-test/status');if(id!==epoch)return;remaining=s.remaining;limits=s.limits||limits;applyAccess(s);modelChoice=proAccess?'pro':'free';ready=s.configured;$('status').textContent=ready?'':'AI not configured.';if(new URLSearchParams(location.search).get('upgrade')==='1')showUpgrade();
  }catch(e){if(id===epoch)$('status').textContent=e.message;}
  finally{if(id===epoch)update();}
 });
@@ -130,7 +130,7 @@ $('form').onsubmit=async e=>{
  try{
   const r=await api(account,'/ai-test/generate',{kind,prompt,chatId:c.id,expectedCount,timezone:clock(),model:modelChoice});if(id!==epoch)return;
   if(!r?.turn||!['text','image'].includes(r.kind)||r.turn.kind!==r.kind||typeof r.turn.answer!=='string')throw Error('Unexpected AI response.');
-  remaining=r.remaining;limits=r.limits||limits;pro=r.pro===true;if(!pro)modelChoice='free';
+  remaining=r.remaining;limits=r.limits||limits;applyAccess(r);
   const answer={role:'assistant',text:r.turn.answer,kind:r.kind};
   if(r.kind==='image')answer.image=await imageFromResponse(r.image);
   if(id!==epoch)return;
@@ -156,31 +156,32 @@ $('form').onsubmit=async e=>{
    }
   }catch{}
   if(id!==epoch)return;
-  try{const quota=await api(account,'/ai-test/status');if(id!==epoch)return;remaining=quota.remaining;limits=quota.limits||limits;pro=quota.pro===true;if(!pro)modelChoice='free';}catch{}
+  try{const quota=await api(account,'/ai-test/status');if(id!==epoch)return;remaining=quota.remaining;limits=quota.limits||limits;applyAccess(quota);}catch{}
   if(id!==epoch)return;
   if(!recovered&&!changed){$('prompt').value=prompt;retry={chatId:c.id,mode:kind,prompt};$('status').textContent=(e?.name==='TimeoutError'?'The request timed out.':e.message||'Generation failed.')+' Retry when ready.';}
  }finally{if(id===epoch){busy=false;render();$('prompt').focus();}}
 };
 window.addEventListener('pagehide',()=>{for(const url of urls)URL.revokeObjectURL(url);});
 
+function applyAccess(data){pro=data.pro===true;admin=data.admin===true;proAccess=admin||pro||data.proAccess===true;if(!proAccess)modelChoice='free';}
 function syncModelUI(){
  $('model-select').value=modelChoice;
- $('model-caption').textContent=modelChoice==='pro'&&pro?'Powered by GPT-OSS 120B':'Powered by GPT-OSS 20B';
- $('upgrade-pro').classList.toggle('subscribed',pro);
- label($('upgrade-pro'),pro?'check':'spark',pro?'Manage':'Upgrade');
+ $('model-caption').textContent=modelChoice==='pro'&&proAccess?'Powered by GPT-OSS 120B':'Powered by GPT-OSS 20B';
+ $('upgrade-pro').classList.toggle('subscribed',proAccess);
+ label($('upgrade-pro'),proAccess?'check':'spark',pro?'Manage':admin?'Admin access':'Upgrade');
 }
-function showUpgrade(){if(!$('pro-dialog').open)$('pro-dialog').showModal();$('pro-purchase').disabled=true;$('pro-status').textContent=user?'Checking subscription availability…':'Sign in to iLiam to upgrade.';void refreshBilling();}
+function showUpgrade(){const dialog=$('pro-dialog');dialog.querySelector('h2').textContent=admin?'LiamGPT Admin access':'LiamGPT Pro';dialog.querySelector('.pro-price').hidden=admin;dialog.querySelector('ul').hidden=admin;dialog.querySelector('.pro-disclaimer').hidden=admin;dialog.querySelector('#pro-description').textContent=admin?'Your Admin role includes both AI models, up to 100 messages and 7 images daily, subject to shared platform limits.':'GPT-OSS 120B for more advanced reasoning, with daily personal limits.';$('pro-purchase').hidden=admin&&!pro;if(!dialog.open)$('pro-dialog').showModal();$('pro-purchase').disabled=true;$('pro-status').textContent=user?'Checking subscription availability…':'Sign in to iLiam to upgrade.';void refreshBilling();}
 async function refreshBilling(){
  if(!user)return;const account=user,id=epoch;
  try{const r=await api(account,'/pro/status');if(id!==epoch)return;billing=r;
   $('pro-purchase').textContent=r.canManage?'Manage subscription':'Subscribe for $5/month';
-  $('pro-purchase').disabled=!r.canManage&&!r.checkoutEnabled;
-  $('pro-status').textContent=r.canManage?(r.active?'Your subscription is active.':'Manage your billing or payment status.'):r.checkoutEnabled?'':'Checkout is not available for this account yet.';
+  $('pro-purchase').hidden=admin&&!r.canManage;$('pro-purchase').disabled=admin&&!r.canManage||!r.canManage&&!r.checkoutEnabled;
+  $('pro-status').textContent=r.canManage?(r.active?'Your subscription is active.':'Manage your billing or payment status.'):admin?'No subscription is needed for Admin access.':r.checkoutEnabled?'':'Checkout is not available for this account yet.';
  }catch(e){if(id===epoch)$('pro-status').textContent=e.message;}
 }
 $('upgrade-pro').onclick=showUpgrade;$('pro-close').onclick=()=>$('pro-dialog').close();
-$('model-select').onchange=()=>{const desired=$('model-select').value;if(desired==='pro'&&!pro){$('model-select').value='free';showUpgrade();return;}modelChoice=desired;syncModelUI();};
-$('pro-purchase').onclick=async()=>{if(!user||!billing||billingBusy||(!billing.canManage&&!billing.checkoutEnabled))return;const account=user,id=epoch;billingBusy=true;$('pro-purchase').disabled=true;update();try{const r=await api(account,billing.canManage?'/pro/portal':'/pro/checkout',{});if(id!==epoch)return;const url=new URL(r.url);if(url.protocol!=='https:'||!['checkout.stripe.com','billing.stripe.com'].includes(url.hostname))throw Error('Unexpected billing URL');location.assign(url.href);}catch(e){if(id===epoch)$('pro-status').textContent=e.message;}finally{if(id===epoch){billingBusy=false;update();void refreshBilling();}}};
+$('model-select').onchange=()=>{const desired=$('model-select').value;if(desired==='pro'&&!proAccess){$('model-select').value='free';showUpgrade();return;}modelChoice=desired;syncModelUI();};
+$('pro-purchase').onclick=async()=>{if(!user||!billing||billingBusy||(admin&&!billing.canManage)||(!billing.canManage&&!billing.checkoutEnabled))return;const account=user,id=epoch;billingBusy=true;$('pro-purchase').disabled=true;update();try{const r=await api(account,billing.canManage?'/pro/portal':'/pro/checkout',{});if(id!==epoch)return;const url=new URL(r.url);if(url.protocol!=='https:'||!['checkout.stripe.com','billing.stripe.com'].includes(url.hostname))throw Error('Unexpected billing URL');location.assign(url.href);}catch(e){if(id===epoch)$('pro-status').textContent=e.message;}finally{if(id===epoch){billingBusy=false;update();void refreshBilling();}}};
 async function checkProReturn(account,id){
  const q=new URLSearchParams(location.search);if(q.get('pro')!=='success'||!q.get('session_id'))return;
  try{const r=await api(account,'/pro/verify',{sessionId:q.get('session_id')});if(id!==epoch)return;if(r.active){historyReplace();$('status').textContent='LiamGPT Pro activated.';}}catch(e){if(id===epoch)$('status').textContent='Subscription verification pending. Refresh to retry.';}
