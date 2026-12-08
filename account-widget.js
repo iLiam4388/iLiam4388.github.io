@@ -30,14 +30,24 @@ if(mount){
   document.body.append(overlay);
   const $=id=>overlay.querySelector("#"+id);
   let mode="login",user=null,profile=null,creating=false;
+  const communityStyle=/\/(?:index\.html)?$/i.test(location.pathname);
+  if(communityStyle){
+    const tabs=overlay.querySelector(".login-tabs"),hint=overlay.querySelector(".login-hint");tabs.after(hint);
+    $("iliam-login-tab").textContent="LOG IN";$("iliam-signup-tab").textContent="SIGN UP";
+    $("iliam-login-username").placeholder="Example: geometryking";$("iliam-login-nickname").placeholder="Example: Liam";
+    $("iliam-signup-nickname").querySelector("label").textContent="Public nickname";
+    $("iliam-login-password").placeholder="Password";$("iliam-login-confirm").placeholder="Type the password again";
+    $("iliam-login-password").maxLength=72;$("iliam-login-confirm").maxLength=72;$("iliam-login-confirm").minLength=6;
+  }
   function setMode(next){
     mode=next;const signup=next==="signup";
     $("iliam-signup-nickname").hidden=!signup;
     $("iliam-signup-confirm").hidden=!signup;
     $("iliam-login-tab").classList.toggle("active",!signup);
     $("iliam-signup-tab").classList.toggle("active",signup);
-    $("iliam-login-title").textContent=signup?"Create an iLiam account":"Sign in to iLiam";
-    $("iliam-login-submit").textContent=signup?"Create account":"Log in";
+    $("iliam-login-title").textContent=signup?(communityStyle?"Create your iLiam account":"Create an iLiam account"):"Sign in to iLiam";
+    $("iliam-login-submit").textContent=communityStyle?(signup?"SIGN UP":"LOG IN"):(signup?"Create account":"Log in");
+    if(communityStyle)overlay.querySelector(".login-hint").textContent=signup?"Choose a new username and password. If that username already has an account, use Log In instead.":"Log in with your existing username and password.";
     $("iliam-login-password").autocomplete=signup?"new-password":"current-password";
     $("iliam-login-error").textContent="";
   }
@@ -57,8 +67,8 @@ if(mount){
   };
   $("iliam-login-close").onclick=close;
   document.getElementById("login")?.addEventListener("click",e=>{if(!user){e.preventDefault();open();}});
-  overlay.onclick=e=>{if(e.target===overlay)close();};
-  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!overlay.hidden)close();});
+  overlay.onclick=e=>{if(e.target===overlay&&!communityStyle)close();};
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!overlay.hidden&&!communityStyle)close();});
   $("iliam-login-tab").onclick=()=>setMode("login");
   $("iliam-signup-tab").onclick=()=>setMode("signup");
   mount.querySelector("#iliam-account-signout").onclick=async()=>{menu.hidden=true;await signOut(auth);};
