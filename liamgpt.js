@@ -20,7 +20,7 @@ function history(c){const out=[];if(!Array.isArray(c?.messages))return out;let b
 function setSidebar(show){document.querySelector('.layout').classList.toggle('collapsed',!show);$('toggle-history').setAttribute('aria-expanded',String(show));}
 $('toggle-history').onclick=()=>setSidebar($('toggle-history').getAttribute('aria-expanded')!=='true');setSidebar(!matchMedia('(max-width:650px)').matches);
 function renderUsage(){$('quota').replaceChildren();if(!remaining){$('quota').textContent='Usage unavailable';return;}for(const [k,max,label] of [['text',limits.text,'Messages'],['image',limits.image,'Images']]){const row=document.createElement('div');row.className='usage-row';row.textContent=label+': '+remaining[k]+' / '+max+' available';const meter=document.createElement('div'),fill=document.createElement('span');meter.className='meter';fill.style.width=Math.max(0,Math.min(100,remaining[k]/Math.max(1,max)*100))+'%';meter.append(fill);row.append(meter);$('quota').append(row);}}
-function update(){const c=selected();$('retry').hidden=!retry||retry.chatId!==active||retry.mode!==mode||retry.prompt!==$('prompt').value.trim();$('retry').disabled=busy||!ready||!loaded;$('model-select').disabled=!user||!loaded||busy||billingBusy;$('upgrade-pro').disabled=billingBusy;syncModelUI();$('send').disabled=!ready||!loaded||!c||busy||(mode==='auto'?(remaining?.text===0&&remaining?.image===0):remaining?.[mode]===0);$('new-chat').disabled=!user||!loaded||busy;$('delete-chat').disabled=!c||busy||!loaded;$('rename-chat').disabled=!c||busy||!loaded;$('memory-chat').disabled=!c||busy||!loaded;$('auto-mode').disabled=busy;$('char-count').textContent=$('prompt').value.length+' / 1000';$('text-mode').disabled=busy;$('image-mode').disabled=busy;$('prompt').disabled=!user||busy||!loaded;renderUsage();}
+function update(){const c=selected();$('retry').hidden=!retry||retry.chatId!==active||retry.mode!==mode||retry.prompt!==$('prompt').value.trim();$('retry').disabled=busy||!ready||!loaded||(mode==='auto'?(remaining?.text===0&&remaining?.image===0):remaining?.[mode]===0);$('model-select').disabled=!user||!loaded||busy||billingBusy;$('upgrade-pro').disabled=billingBusy;syncModelUI();$('send').disabled=!ready||!loaded||!c||busy||(mode==='auto'?(remaining?.text===0&&remaining?.image===0):remaining?.[mode]===0);$('new-chat').disabled=!user||!loaded||busy;$('delete-chat').disabled=!c||busy||!loaded;$('rename-chat').disabled=!c||busy||!loaded;$('memory-chat').disabled=!c||busy||!loaded;$('auto-mode').disabled=busy;$('char-count').textContent=$('prompt').value.length+' / 1000';$('text-mode').disabled=busy;$('image-mode').disabled=busy;$('prompt').disabled=!user||busy||!loaded;renderUsage();}
 function textContent(el,value){const pieces=value.split(/(```[\s\S]*?```)/g);for(const piece of pieces){if(piece.startsWith('```')&&piece.endsWith('```')){const p=document.createElement('pre');p.textContent=piece.slice(3,-3).replace(/^[a-zA-Z0-9_+-]+\n/,'');el.append(p);}else{const lines=piece.split(/(\*\*[^*]+\*\*)/g);for(const part of lines){if(part.startsWith('**')&&part.endsWith('**')){const b=document.createElement('strong');b.textContent=part.slice(2,-2);el.append(b);}else el.append(document.createTextNode(part));}}}}
 function labelAction(el,name,text){label(el,name,text);}
 async function verifiedImage(blob){
@@ -144,8 +144,9 @@ $('form').onsubmit=async e=>{
   // Check cloud history before enabling a retry so it cannot duplicate a saved image.
   let recovered=false,changed=false;
   try{
-   const fresh=await loadCloud(account,c.id);if(id!==epoch)return;
-   if(fresh.messages.length/2>expectedCount){
+   const saved=await action(account,'get',c.id);if(id!==epoch)return;
+   if(saved.turns?.length>expectedCount){
+    const fresh=await loadCloud(account,c.id);if(id!==epoch)return;
     install(fresh);changed=true;
     const u=fresh.messages[expectedCount*2],a=fresh.messages[expectedCount*2+1];
     if(u?.text===prompt&&a){
