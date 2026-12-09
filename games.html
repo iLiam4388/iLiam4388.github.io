@@ -68,7 +68,6 @@ footer{padding:24px;text-align:center;color:cyan;border-top:2px solid #00ffff55;
 @media(max-width:600px){.player-overlay{padding:0}.player-shell{height:100vh;border-radius:0;border-left:0;border-right:0}.player-bar{flex-wrap:wrap}.player-title{width:100%;flex-basis:100%}}
 #adminLoginView{display:none!important}
 #pcOnlyNotice{width:min(620px,calc(100% - 32px));margin:40px auto;padding:32px;text-align:center;border:2px solid cyan;border-radius:22px;background:#03111e;box-shadow:0 0 24px #00ffff55}#pcOnlyNotice h2{color:#9ffcff}#pcOnlyNotice p{line-height:1.6}body.lc-texture #pcOnlyNotice{background:var(--skin-surface)!important;color:var(--skin-fg)!important;border:var(--skin-border-width,1px) var(--skin-border-style,solid) var(--skin-edge)!important;border-radius:var(--skin-radius)!important;box-shadow:var(--skin-shadow)!important;font-family:var(--skin-font)!important}body.lc-texture #pcOnlyNotice h2{color:var(--skin-fg)!important;font-family:var(--skin-heading)!important;text-shadow:var(--skin-title-shadow)!important}body.lc-texture #pcOnlyNotice p{color:var(--skin-muted)!important}body.lc-texture #pcOnlyNotice svg{color:var(--skin-edge)!important;stroke:currentColor!important}body.lc-texture[data-lc-skin="themeRetro"] #pcOnlyNotice{border-top:8px solid #387ac9!important}body.lc-texture[data-lc-skin="themeCyber"] #pcOnlyNotice{border-left:3px solid #49ff9b!important}html.pc-only .games-grid,html.pc-only .status,html.pc-only .search,html.pc-only .bottom-admin-wrap{display:none!important}html.pc-only #pcOnlyNotice{display:block!important}</style>
-<link rel="stylesheet" href="account-widget.css">
 <link rel="stylesheet" href="nav-badges.css?v=1">
 <script>const mobileGamesDevice=(/Android|iPhone|iPad|iPod|Mobile|Tablet|Silk/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||navigator.userAgentData?.mobile===true);if(mobileGamesDevice)document.documentElement.classList.add('pc-only');</script><link rel="stylesheet" href="/account-widget.css?v=20261207-2">
 </head>
@@ -367,7 +366,6 @@ onSnapshot(q,snap=>{
   console.error(err);
 });
 </script>
-<script type="module" src="account-widget.js"></script>
 <script type="module" src="nav-badges.js?v=22"></script>
 <script type="module" src="site-notifications.js"></script>
 <script type="module" src="iliam-sitewide-calls.js?v=1"></script>
