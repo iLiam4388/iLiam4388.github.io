@@ -1,3 +1,5 @@
+import {isImageStatusQuestion} from './ai-execution.mjs';
+
 // Auto mode selects one route per request, using recent conversation context.
 function normalize(p){return String(p||'').trim().toLowerCase().replace(/[’‘]/g,"'").replace(/^(?:(?:please|now|then|actually|no|okay|ok)[,!\s]+)*/,'');}
 
@@ -12,7 +14,7 @@ function imageFollowup(s){return /^(?:another(?: one| version)?|one more|try aga
 
 function visualOffer(s){return /\b(?:would you like|do you want|shall i|should i|want me to|i can|i could|i'll|let me)\b[^.!?\n]{0,120}\b(?:generate|create|draw|make|render|show)\b[^.!?\n]{0,100}\b(?:image|picture|illustration|photo|portrait|artwork)\b/.test(s);}
 
-export function aiRoute(mode,prompt,previousKind='text',history=[]){if(mode==='text'||mode==='image')return mode;const s=normalize(prompt);if(!s||textIntent(s))return 'text';if(imageFormatFollowup(s))return previousKind==='image'||(Array.isArray(history)&&history.some(m=>typeof m?.content==='string'&&m.content.trim()))?'image':'text';if(!/^(?:draw|paint|render|sketch) one[.!?]*$/.test(s)&&directImage(s))return 'image';const last=Array.isArray(history)?history.slice(-2):[];const u=normalize(last.find(m=>m.role==='user')?.content),a=normalize(last.find(m=>m.role==='assistant')?.content);return (previousKind==='image'||(directImage(u)&&!textIntent(u))||visualOffer(a))&&imageFollowup(s)?'image':'text';}
+export function aiRoute(mode,prompt,previousKind='text',history=[]){if(mode==='text'||mode==='image')return mode;const s=normalize(prompt);if(!s||isImageStatusQuestion(s)||textIntent(s))return 'text';if(imageFormatFollowup(s))return previousKind==='image'||(Array.isArray(history)&&history.some(m=>typeof m?.content==='string'&&m.content.trim()))?'image':'text';if(!/^(?:draw|paint|render|sketch) one[.!?]*$/.test(s)&&directImage(s))return 'image';const last=Array.isArray(history)?history.slice(-2):[];const u=normalize(last.find(m=>m.role==='user')?.content),a=normalize(last.find(m=>m.role==='assistant')?.content);return (previousKind==='image'||(directImage(u)&&!textIntent(u))||visualOffer(a))&&imageFollowup(s)?'image':'text';}
 
 export function needsImageContext(prompt,previousKind,hasHistory){if(!hasHistory)return false;const s=normalize(prompt);return imageFormatFollowup(s)||imageFollowup(s)||/\b(?:of|with|show|draw|depict|paint|render|make|picture|image|portrait|illustrate|generate|create)\s+(?:the same (?:one|thing|character)|her|him|them|it|that|this|those|these)\b|\b(?:same (?:character|subject|image|picture)|previous (?:image|character|subject)|that (?:character|person|subject)|as before|another version)\b/.test(s)||(previousKind==='image'&&/^(?:change|edit|add|remove|replace)\b/.test(s));}
 
