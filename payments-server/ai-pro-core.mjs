@@ -14,6 +14,11 @@ export function validProPrice(p,expected){
 export function proEntitled(d,now=Date.now()){
  return d?.active===true&&d?.livemode===true&&typeof d.subscriptionId==='string'&&d.subscriptionId.startsWith('sub_')&&Number.isFinite(d.periodEnd)&&d.periodEnd>now;
 }
+// fullAdminExists must come from the server's admins/{verifiedUid} lookup.
+export function liamGptAccess(fullAdminExists, subscription, limits, now=Date.now()){
+ const adminPro=fullAdminExists===true, paidPro=proEntitled(subscription,now);
+ return {adminPro,pro:adminPro||paidPro,limits:adminPro?{text:100,image:7}:paidPro?{text:limits.proText,image:limits.proImage}:{text:limits.userText,image:limits.userImage}};
+}
 export function selectProModel(request,entitled){
  return entitled&&request!=='free'?PRO_MODEL:PRO_FREE_MODEL;
 }

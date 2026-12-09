@@ -9,7 +9,7 @@ import {packFor,paidOrder,netCoins} from './payment-core.mjs';
 import {aiRoute,needsImageContext,safeChatAnswer} from './ai-routing.mjs';
 import {decodeGeneratedImage,activeImageReservations} from './ai-image-core.mjs';
 import {randomUUID} from 'node:crypto';
-import {proEntitled,selectProModel,PRO_MODEL} from './ai-pro-core.mjs';
+import {liamGptAccess,selectProModel,PRO_MODEL} from './ai-pro-core.mjs';
 const key=process.env.STRIPE_API_KEY, signing=process.env.STRIPE_WEBHOOK_SECRET;
 const testers=new Set((process.env.TESTER_UIDS||'').split(',').map(x=>x.trim()).filter(Boolean));
 if(!/^(sk|rk)_test_/.test(key||'')||!signing?.startsWith('whsec_')||!testers.size)throw Error('Sandbox test key, webhook secret and tester allowlist are required.');
@@ -173,21 +173,21 @@ function aiRemaining(g,u,l,uid){
 async function aiBudget(uid,kind,helper=false){
  const day=aiDay(),[global,user]=aiRefs(uid,day),reservationId=randomUUID();
  return db.runTransaction(async tx=>{
-  const [cfg,gs,us,ps]=await Promise.all([tx.get(aiConfig),tx.get(global),tx.get(user),tx.get(db.collection('liamGptProSubscriptions').doc(uid))]);
-  const pro=proEntitled(ps.data()),l=aiLimitsFrom(cfg.data());if(pro){l.userText=l.proText;l.userImage=l.proImage;}const limits={text:l.userText,image:l.userImage},remaining=aiRemaining(gs.data(),us.data(),l,uid);
+  const [cfg,gs,us,ps,admin]=await Promise.all([tx.get(aiConfig),tx.get(global),tx.get(user),tx.get(db.collection('liamGptProSubscriptions').doc(uid)),tx.get(db.collection('admins').doc(uid))]);
+  const l=aiLimitsFrom(cfg.data()),{pro,adminPro,limits}=liamGptAccess(admin.exists,ps.data(),l);l.userText=limits.text;l.userImage=limits.image;const remaining=aiRemaining(gs.data(),us.data(),l,uid);
   if(!cfg.exists)tx.create(aiConfig,aiDefaults);else {const patch={};for(const key of ['proText','proImage','globalText','globalImage'])if(cfg.data()[key]!==l[key])patch[key]=l[key];if(Object.keys(patch).length)tx.set(aiConfig,patch,{merge:true});}
-  if(!kind||!remaining[kind])return {remaining,limits,pro,accepted:!kind};
-  if(helper&&kind==='image'&&(gs.data()?.text||0)>=l.globalText)return {remaining,limits,pro,accepted:false,helperBlocked:true};
+  if(!kind||!remaining[kind])return {remaining,limits,pro,adminPro,accepted:!kind};
+  if(helper&&kind==='image'&&(gs.data()?.text||0)>=l.globalText)return {remaining,limits,pro,adminPro,accepted:false,helperBlocked:true};
   // Reserve a temporary image slot, not a credit. Expired slots never count as usage.
   // The helper still consumes a shared text request, as before.
   if(kind==='image'){
    const reservation={id:reservationId,uid,expires:Date.now()+180000,day};
    tx.set(global,{imageReservations:[...activeImageReservations(gs.data()?.imageReservations),reservation],...(helper?{text:FieldValue.increment(1)}:{})},{merge:true});
    remaining.image--;if(helper)remaining.text=Math.max(0,Math.min(remaining.text,l.globalText-(gs.data()?.text||0)-1));
-   return {remaining,limits,pro,accepted:true,reservation};
+   return {remaining,limits,pro,adminPro,accepted:true,reservation};
   }
   tx.set(global,{text:FieldValue.increment(1)},{merge:true});tx.set(user,{text:FieldValue.increment(1)},{merge:true});
-  remaining.text--;return {remaining,limits,pro,accepted:true};
+  remaining.text--;return {remaining,limits,pro,adminPro,accepted:true};
  });
 }
 async function releaseImageReservation(reservation){
@@ -294,7 +294,7 @@ app.post('/ai-test/chat-action',aiUser,async(req,res)=>{
 });
 
 app.get('/ai-test/status',aiUser,async(req,res)=>{
- try{const budget=await aiBudget(req.uid);res.json({configured:!!process.env.CLOUDFLARE_API_TOKEN&&/^[a-f0-9]{32}$/i.test(process.env.CLOUDFLARE_ACCOUNT_ID||''),remaining:budget.remaining,limits:budget.limits,pro:budget.pro,model:budget.pro?'GPT-OSS 120B':'GPT-OSS 20B'});}
+ try{const budget=await aiBudget(req.uid);res.json({configured:!!process.env.CLOUDFLARE_API_TOKEN&&/^[a-f0-9]{32}$/i.test(process.env.CLOUDFLARE_ACCOUNT_ID||''),remaining:budget.remaining,limits:budget.limits,pro:budget.pro,adminPro:budget.adminPro,model:budget.pro?'GPT-OSS 120B':'GPT-OSS 20B'});}
  catch{return res.status(503).json({error:'AI usage service unavailable.'});}
 });
 app.post('/ai-test/generate',aiUser,async(req,res)=>{
@@ -314,7 +314,7 @@ app.post('/ai-test/generate',aiUser,async(req,res)=>{
   const budget=await aiBudget(req.uid,kind,helper);remaining=budget.remaining;reservation=budget.reservation;
   const chosenModel=selectProModel(req.body?.model,budget.pro);
   let imagePrompt=prompt.trim();
-  const finish=async(answer,extra={})=>{const turn=aiTurn({prompt:prompt.trim(),answer,kind,at:Date.now(),...(kind==='image'?{imagePrompt}:{})});const seq=await aiSaveTurn(ref,turn,context.count,reservation);committed=true;return res.json({kind,...extra,turn:{...turn,seq},remaining,limits:budget.limits,pro:budget.pro,model:chosenModel===PRO_MODEL?'pro':'free'});};
+  const finish=async(answer,extra={})=>{const turn=aiTurn({prompt:prompt.trim(),answer,kind,at:Date.now(),...(kind==='image'?{imagePrompt}:{})});const seq=await aiSaveTurn(ref,turn,context.count,reservation);committed=true;return res.json({kind,...extra,turn:{...turn,seq},remaining,limits:budget.limits,pro:budget.pro,adminPro:budget.adminPro,model:chosenModel===PRO_MODEL?'pro':'free'});};
   if(!budget.accepted)return res.status(429).json({error:budget.helperBlocked?'Shared text allowance reached. Describe the image subject explicitly to generate without a context rewrite.':'Daily personal or shared LiamGPT limit reached.',remaining});
   if(kind==='text'&&aiDateQuestion(prompt)){const answer='Today is '+clock.date+' ('+clock.tz+').';return await finish(answer,{text:answer});}
   const base='https://api.cloudflare.com/client/v4/accounts/'+id+'/ai/';
@@ -345,7 +345,7 @@ app.post('/ai-test/generate',aiUser,async(req,res)=>{
   const seq=await aiSaveTurn(ref,turn,context.count,reservation);committed=true;
   let synced=false;
   if(r2Ready())try{await r2().send(new PutObjectCommand({Bucket:process.env.R2_BUCKET,Key:imageKey(req.uid,chatId,seq),Body:b,ContentType:'image/jpeg'}),{abortSignal:AbortSignal.timeout(12000)});synced=true;}catch(e){console.warn('Image sync upload failed',e.name);}
-  return res.json({kind,image:b.toString('base64'),synced,turn:{...turn,seq},remaining,limits:budget.limits,pro:budget.pro,model:chosenModel===PRO_MODEL?'pro':'free'});
+  return res.json({kind,image:b.toString('base64'),synced,turn:{...turn,seq},remaining,limits:budget.limits,pro:budget.pro,adminPro:budget.adminPro,model:chosenModel===PRO_MODEL?'pro':'free'});
  }catch(e){
   console.warn('LiamGPT request failed',e?.name||'Error');
   if(reservation&&!committed){
