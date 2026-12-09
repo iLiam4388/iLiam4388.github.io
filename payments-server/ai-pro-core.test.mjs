@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {PRO_APP,PRO_MODEL,PRO_FREE_MODEL,proEntitled,selectProModel,subscriptionSnapshot,proPurchaseAccess} from './ai-pro-core.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {PRO_APP,PRO_MODEL,PRO_FREE_MODEL,proEntitled,selectProModel,subscriptionSnapshot,proPurchaseAccess,liamGptAccess} from './ai-pro-core.mjs';
 const now=1700000000000;const price={id:'price_test',livemode:true,currency:'usd',unit_amount:500,recurring:{interval:'month',interval_count:1,usage_type:'licensed'}};
 const sub={livemode:true,metadata:{app:PRO_APP,uid:'uid'},status:'active',items:{data:[{quantity:1,price,current_period_end:now/1000+1000}]},latest_invoice:{status:'paid',currency:'usd',amount_paid:500}};
 test('Pro is server-verified and expires',()=>{assert.equal(proEntitled({active:true,livemode:true,subscriptionId:'sub_x',periodEnd:now+1},now),true);assert.equal(proEntitled({active:true,livemode:false,subscriptionId:'sub_x',periodEnd:now+1},now),false);assert.equal(proEntitled({active:true,livemode:true,subscriptionId:'sub_x',periodEnd:now},now),false);});
@@ -15,4 +15,22 @@ test('public Pro requires adult confirmation and does not grant access when disa
 test('pilot restriction remains the default and can be restored without touching Coins',()=>{
  assert.equal(proPurchaseAccess({enabled:true,isPilot:true}).allowed,true);
  assert.equal(proPurchaseAccess({enabled:true,isPilot:false,adultPurchaser:true}).checkoutEnabled,false);
+});
+
+test('Full Admin gets complimentary Pro without a subscription, and may still select Standard',()=>{
+ const access=liamGptAccess(true,undefined,{userText:10,userImage:3,proText:25,proImage:7},now);
+ assert.deepEqual(access,{adminPro:true,pro:true,limits:{text:100,image:7}});
+ assert.equal(selectProModel('pro',access.pro),PRO_MODEL);
+ assert.equal(selectProModel('free',access.pro),PRO_FREE_MODEL);
+});
+test('Mini Admin and client-like flags do not grant Pro; existing paid Pro remains unchanged',()=>{
+ const cfg={userText:10,userImage:7,proText:25,proImage:7};
+ for(const flag of [false,undefined,{miniAdmin:true},{adminPro:true},'true']) {
+  const noAccess=liamGptAccess(flag,undefined,cfg,now);
+  assert.deepEqual(noAccess,{adminPro:false,pro:false,limits:{text:10,image:7}});
+  assert.equal(selectProModel('pro',noAccess.pro),PRO_FREE_MODEL);
+ }
+ const paid={active:true,livemode:true,subscriptionId:'sub_x',periodEnd:now+1};
+ assert.deepEqual(liamGptAccess(false,paid,cfg,now),{adminPro:false,pro:true,limits:{text:25,image:7}});
+ assert.equal(liamGptAccess(false,paid,cfg,now+1).pro,false);
 });
