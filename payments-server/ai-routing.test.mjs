@@ -177,3 +177,20 @@ test('Auto routes explicit, contextual, and text requests',()=>{for(const [p,k,e
 test('manual modes always win',()=>{assert.equal(aiRoute('text','Draw a cat','image'),'text');assert.equal(aiRoute('image','A cat','text'),'image');});
 test('short visual follow-ups require context',()=>{assert.equal(needsImageContext('Yes please','text',true),true);assert.equal(needsImageContext('A standalone picture of a cat','text',false),false);});
 test('unverified image claims are replaced, ordinary text survives',()=>{for(const c of ["[Image generated and attached]","I have generated your image.","Here is your generated picture.","Your image has been successfully created.","![cat](attachment:cat.jpg)"]){assert.equal(unsupportedImageClaim(c),true,c);assert.notEqual(safeChatAnswer(c),c);}for(const c of ["You can generate an image using Create image mode.","I cannot generate an image in Chat mode.","To draw a cat, start with a circle."])assert.equal(safeChatAnswer(c),c);});
+
+test('short image format corrections use even non-visual previous context',()=>{
+ const history=[{role:'user',content:'Show me a smiling emoji'},{role:'assistant',content:'😀'}];
+ for(const prompt of ['As a image','as an image','No, as a picture instead','in picture form, please.','an image instead']){
+  assert.equal(aiRoute('auto',prompt,'text',history),'image',prompt);
+  assert.equal(needsImageContext(prompt,'text',true),true,prompt);
+  assert.equal(aiRoute('auto',prompt,'text',[]),'text',prompt);
+  assert.equal(needsImageContext(prompt,'text',false),false,prompt);
+  assert.equal(aiRoute('text',prompt,'text',history),'text',prompt);
+ }
+});
+test('image format discussions and corrections without an image request stay in Chat',()=>{
+ const history=[{role:'user',content:'Show me a smiling emoji'},{role:'assistant',content:'😀'}];
+ for(const prompt of ['Can that be saved as an image?','What does as an image mean?','Explain it as an image might appear.','No you are in auto mode','Not as an image','Use text instead']){
+  assert.equal(aiRoute('auto',prompt,'text',history),'text',prompt);
+ }
+});
