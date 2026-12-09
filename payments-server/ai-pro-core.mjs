@@ -2,6 +2,12 @@ export const PRO_APP='liamgpt-pro-v1';
 export const PRO_FREE_MODEL='@cf/openai/gpt-oss-20b';
 export const PRO_MODEL='@cf/openai/gpt-oss-120b';
 export const PRO_COST=500;
+// A public launch never removes sign-in, the global kill switch, or adult attestation.
+export function proPurchaseAccess({enabled,publicEnabled,isPilot,adultPurchaser}){
+ const needsAdultConfirmation=enabled===true&&publicEnabled===true;
+ const checkoutEnabled=enabled===true&&(needsAdultConfirmation||isPilot===true);
+ return {checkoutEnabled,needsAdultConfirmation,allowed:checkoutEnabled&&(!needsAdultConfirmation||adultPurchaser===true)};
+}
 export function validProPrice(p,expected){
  return !!p&&p.id===expected&&p.livemode===true&&p.currency==='usd'&&p.unit_amount===PRO_COST&&p.recurring?.interval==='month'&&p.recurring?.interval_count===1&&p.recurring?.usage_type==='licensed';
 }

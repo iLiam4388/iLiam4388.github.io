@@ -7,7 +7,7 @@ import {getFirestore,FieldValue} from 'firebase-admin/firestore';
 import {packFor} from './payment-core.mjs';
 import {CHESTS,chestReward,chestEligible} from './chest-core.mjs';
 import {APP,liveOrder,liveSession,reconcile} from './live-core.mjs';
-import {PRO_APP,validProPrice,subscriptionSnapshot,proEntitled} from './ai-pro-core.mjs';
+import {PRO_APP,validProPrice,subscriptionSnapshot,proEntitled,proPurchaseAccess} from './ai-pro-core.mjs';
 
 const key=process.env.STRIPE_API_KEY, signing=process.env.STRIPE_WEBHOOK_SECRET;
 const enabled=process.env.LIVE_CHECKOUT_ENABLED==='true';
@@ -71,7 +71,7 @@ app.use((req,res,next)=>{
  if(req.method==='OPTIONS')return res.sendStatus(204);next();
 });
 app.use(express.json({limit:'8kb'}));
-app.get('/health',(_req,res)=>res.json({mode:'live',checkoutEnabled:enabled}));
+app.get('/health',(_req,res)=>res.json({mode:'live',checkoutEnabled:enabled,liamGptProPublic:proEnabled()&&proPublic}));
 async function authorize(req,res,next){
  try{
   const token=(req.headers.authorization||'').match(/^Bearer (.+)$/)?.[1];
@@ -142,6 +142,7 @@ app.post('/checkout-status',authorize,async(req,res)=>{
  }catch{return res.status(503).json({error:'Session status unavailable'})}
 });
 // Separate recurring subscription billing; never credits the coin wallet.
+const proPublic=process.env.LIAMGPT_PRO_PUBLIC_CHECKOUT_ENABLED==='true';
 const proPrice=process.env.LIAMGPT_PRO_PRICE_ID||'';
 const proPortal=process.env.LIAMGPT_PRO_PORTAL_CONFIGURATION_ID||'';
 const proEnabled=()=>enabled&&process.env.LIAMGPT_PRO_CHECKOUT_ENABLED==='true'&&/^price_[A-Za-z0-9]+$/.test(proPrice)&&/^bpc_[A-Za-z0-9]+$/.test(proPortal);
@@ -200,12 +201,13 @@ async function proAuthorize(req,res,next){
 }
 const proSummary=d=>({active:proEntitled(d),status:d?.status||'free',periodEnd:d?.periodEnd||0,cancelAtPeriodEnd:d?.cancelAtPeriodEnd===true,canManage:!!d?.customerId&&!!d?.subscriptionId&&!['canceled','incomplete_expired'].includes(d?.status)});
 app.get('/pro/status',proAuthorize,async(req,res)=>{
- try{const d=(await proRef(req.uid).get()).data();res.json({...proSummary(d),checkoutEnabled:proEnabled()&&pilot.has(req.uid)});}
+ try{const d=(await proRef(req.uid).get()).data();const {checkoutEnabled,needsAdultConfirmation}=proPurchaseAccess({enabled:proEnabled(),publicEnabled:proPublic,isPilot:pilot.has(req.uid)});res.json({...proSummary(d),checkoutEnabled,needsAdultConfirmation});}
  catch{return res.status(503).json({error:'Subscription status unavailable'});}
 });
 app.post('/pro/checkout',proAuthorize,async(req,res)=>{
  if(!proEnabled())return res.status(503).json({error:'LiamGPT Pro checkout is not available yet.'});
- if(!pilot.has(req.uid))return res.status(403).json({error:'Pro purchases are currently limited to approved adult pilot accounts.'});
+ const access=proPurchaseAccess({enabled:proEnabled(),publicEnabled:proPublic,isPilot:pilot.has(req.uid),adultPurchaser:req.body?.adultPurchaser});
+ if(!access.allowed)return res.status(403).json({error:access.needsAdultConfirmation?'Confirm you are 18 or older and authorized to pay.':'Pro purchases are currently limited to approved adult pilot accounts.'});
  const ref=proRef(req.uid);
  try{
   const p=await stripe.prices.retrieve(proPrice);if(!validProPrice(p,proPrice)||!p.active)throw Error('Invalid Pro price');

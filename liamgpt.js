@@ -169,18 +169,23 @@ function syncModelUI(){
  $('upgrade-pro').classList.toggle('subscribed',pro);
  label($('upgrade-pro'),pro?'check':'spark',pro?'Manage':'Upgrade');
 }
-function showUpgrade(){if(!$('pro-dialog').open)$('pro-dialog').showModal();$('pro-purchase').disabled=true;$('pro-status').textContent=user?'Checking subscription availability…':'Sign in to iLiam to upgrade.';void refreshBilling();}
+function showUpgrade(){if(!$('pro-dialog').open)$('pro-dialog').showModal();$('pro-adult').checked=false;$('pro-adult-option').hidden=true;$('pro-purchase').disabled=true;$('pro-status').textContent=user?'Checking subscription availability…':'Sign in to iLiam to upgrade.';void refreshBilling();}
 async function refreshBilling(){
  if(!user)return;const account=user,id=epoch;
  try{const r=await api(account,'/pro/status');if(id!==epoch)return;billing=r;
   $('pro-purchase').textContent=r.canManage?'Manage subscription':'Subscribe for $5/month';
-  $('pro-purchase').disabled=!r.canManage&&!r.checkoutEnabled;
+  $('pro-adult-option').hidden=r.canManage||!r.checkoutEnabled||!r.needsAdultConfirmation;
+  syncPurchaseButton();
   $('pro-status').textContent=r.canManage?(r.active?'Your subscription is active.':'Manage your billing or payment status.'):r.checkoutEnabled?'':'Checkout is not available for this account yet.';
  }catch(e){if(id===epoch)$('pro-status').textContent=e.message;}
 }
+function syncPurchaseButton(){
+ $('pro-purchase').disabled=billingBusy||!billing||(!billing.canManage&&(!billing.checkoutEnabled||(billing.needsAdultConfirmation&&!$('pro-adult').checked)));
+}
+$('pro-adult').onchange=syncPurchaseButton;
 $('upgrade-pro').onclick=showUpgrade;$('pro-close').onclick=()=>$('pro-dialog').close();
 $('model-select').onchange=()=>{const desired=$('model-select').value;if(desired==='pro'&&!pro){$('model-select').value='free';showUpgrade();return;}modelChoice=desired;syncModelUI();};
-$('pro-purchase').onclick=async()=>{if(!user||!billing||billingBusy||(!billing.canManage&&!billing.checkoutEnabled))return;const account=user,id=epoch;billingBusy=true;$('pro-purchase').disabled=true;update();try{const r=await api(account,billing.canManage?'/pro/portal':'/pro/checkout',{});if(id!==epoch)return;const url=new URL(r.url);if(url.protocol!=='https:'||!['checkout.stripe.com','billing.stripe.com'].includes(url.hostname))throw Error('Unexpected billing URL');location.assign(url.href);}catch(e){if(id===epoch)$('pro-status').textContent=e.message;}finally{if(id===epoch){billingBusy=false;update();void refreshBilling();}}};
+$('pro-purchase').onclick=async()=>{if(!user||!billing||$('pro-purchase').disabled||billingBusy)return;const account=user,id=epoch;billingBusy=true;$('pro-purchase').disabled=true;update();try{const r=await api(account,billing.canManage?'/pro/portal':'/pro/checkout',billing.canManage?{}:{adultPurchaser:$('pro-adult').checked});if(id!==epoch)return;const url=new URL(r.url);if(url.protocol!=='https:'||!['checkout.stripe.com','billing.stripe.com'].includes(url.hostname))throw Error('Unexpected billing URL');location.assign(url.href);}catch(e){if(id===epoch)$('pro-status').textContent=e.message;}finally{if(id===epoch){billingBusy=false;update();syncPurchaseButton();}}};
 async function checkProReturn(account,id){
  const q=new URLSearchParams(location.search);if(q.get('pro')!=='success'||!q.get('session_id'))return;
  try{const r=await api(account,'/pro/verify',{sessionId:q.get('session_id')});if(id!==epoch)return;if(r.active){historyReplace();$('status').textContent='LiamGPT Pro activated.';}}catch(e){if(id===epoch)$('status').textContent='Subscription verification pending. Refresh to retry.';}
