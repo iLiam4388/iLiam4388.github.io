@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0e21">
+<title>Arcade | iLiam</title>
+<link rel="icon" href="images/favicon.png">
+<style>
+:root{color-scheme:dark;--ink:#f1eeff;--soft:#b3b4d2;--tone:#79f8aa;--line:#373752;--panel:#14172d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 25% 0%,#29205b,transparent 55%),radial-gradient(ellipse at 100% 35%,#1b2447,transparent 52%),#0b0e21;color:var(--ink);font:500 16px/1.45 system-ui,sans-serif;min-height:100svh}
+a{color:#b7f4ff;text-decoration-thickness:1px;text-underline-offset:3px}button{font:inherit;color:inherit;cursor:pointer}button:disabled{cursor:default}button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #fff;outline-offset:3px}
+main{width:min(980px,calc(100% - 28px));margin:auto;padding:22px 0 40px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}.brand,.tag{letter-spacing:.16em;text-transform:uppercase;font-size:.68rem;font-weight:800}.tag{color:#e2d4ff;border:1px solid #5c4e82;padding:5px 9px;border-radius:20px}
+.hero{margin:20px 0}.hero .tagline{color:#bfb1ff;font-size:.7rem;letter-spacing:.19em;font-weight:800;text-transform:uppercase;margin:0}.hero h1{font-size:clamp(3rem,10vw,5.4rem);line-height:1;letter-spacing:-.07em;margin:6px 0;background:linear-gradient(105deg,#ecedff,#c7adff 55%,#80edff);color:#e9deff;background-clip:text;-webkit-text-fill-color:transparent}.hero p:last-child{color:var(--soft);margin:8px 0 0}
+.catalog{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:15px}.pick{padding:10px 8px;border:1px solid var(--line);background:#191b35;border-radius:12px;min-height:70px;font-size:.83rem;font-weight:750;text-align:left}.pick span{display:block;color:var(--accent);font-size:1.1rem;line-height:1;margin-bottom:7px}.pick[aria-pressed=true]{border-color:var(--accent);background:#272743;box-shadow:inset 0 -2px var(--accent)}.pick:hover{background:#2a2a48}
+.cabinet{background:linear-gradient(140deg,#1f203b,#111428 72%);border:1px solid #4b4668;border-radius:20px;padding:16px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(180px,1fr);gap:18px;align-items:start;box-shadow:0 12px 34px #0005}.field{min-width:0}.stage{overflow:hidden;border-radius:12px;background:#0b1223;border:1px solid #48506c;position:relative}canvas{display:block;width:100%;aspect-ratio:360/260;touch-action:none}.stage [hidden],[hidden]{display:none!important}
+.grid{display:grid;gap:7px;padding:12px;aspect-ratio:360/260}.memory{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}.tic{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));width:min(100%,370px);margin:auto}
+.tile{border:1px solid #554a86;background:#262344;border-radius:9px;min-height:36px;font-size:clamp(1.15rem,5vw,2.2rem);line-height:1;letter-spacing:0;font-weight:850;color:var(--tone);padding:0}.tile:hover:not([aria-disabled=true]){background:#373363}.tile[data-state=matched]{background:#163947;color:#97ffd3;border-color:#3a9f8a}.tile[data-state=open]{background:#39355c}
+.panel h2{font-size:1.6rem;line-height:1.1;margin:4px 0}.panel p{color:var(--soft);margin:8px 0}.panel .tagline{color:var(--tone);font-weight:850;font-size:.68rem;letter-spacing:.13em}.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:13px 0}.stat{background:#0d1022;border:1px solid #353752;border-radius:10px;padding:7px 10px;color:var(--soft);font-size:.74rem}.stat output{display:block;font-size:1.2rem;color:var(--ink);font-weight:800}.actions{display:flex;flex-wrap:wrap;gap:8px}.actions button,.controls button{border:1px solid #554a86;border-radius:9px;background:#262344;min-height:44px;padding:7px 13px;font-weight:750}.actions .primary{color:#141329;background:var(--tone);border-color:var(--tone)}.actions button:disabled{opacity:.54}.controls{display:flex;justify-content:center;gap:7px;flex-wrap:wrap;margin-top:9px}.controls button{min-width:48px;touch-action:none;font-size:1.16rem;user-select:none}.controls button:active{background:#45406d}.help{color:var(--soft);font-size:.82rem;margin:9px 0 0}.panel #status{min-height:1.5em;color:var(--tone);font-weight:700;font-size:.9rem}
+@media(max-width:650px){main{padding-top:14px}.cabinet{grid-template-columns:1fr;gap:10px;padding:10px}.panel{grid-row:1}.panel h2{font-size:1.3rem}.panel p{margin:4px 0}.stats{margin:7px 0}.catalog{grid-template-columns:repeat(3,1fr);margin-bottom:10px}.pick{min-height:51px;padding:7px;font-size:.72rem}.pick span{margin-bottom:4px}.hero{margin:14px 0}.hero h1{font-size:3.2rem}}
+</style>
+<script type="module" src="arcade.js?v=1"></script>
+</head>
+<body><main>
+<div class="top"><a class="brand" href="other.html">← Back to Other</a><span class="tag">Hidden Games &amp; Pages</span></div>
+<header class="hero"><p class="tagline">iLiam • Pocket cabinet</p><h1>Arcade</h1><p>Five mini-games. Pick one and play.</p></header>
+<nav id="catalog" class="catalog" aria-label="Choose a mini-game"></nav>
+<section class="cabinet" aria-labelledby="game-title">
+<div class="field"><div class="stage">
+<canvas id="screen" width="360" height="260" tabindex="0" aria-label="Arcade game board" aria-describedby="help"></canvas>
+<div id="board" class="grid" aria-label="Game board" hidden></div>
+</div><div id="controls" class="controls" aria-label="Touch controls">
+<button type="button" data-dir="left" aria-label="Move left">←</button>
+<button type="button" data-dir="up" aria-label="Move up">↑</button>
+<button type="button" data-dir="down" aria-label="Move down">↓</button>
+<button type="button" data-dir="right" aria-label="Move right">→</button>
+</div><p id="help" class="help"></p></div>
+<div class="panel"><span id="slot" class="tagline"></span><h2 id="game-title"></h2><p id="hint"></p>
+<div class="stats"><div class="stat"><span id="score-label">Score</span><output id="score">0</output></div><div class="stat"><span id="best-label">Best</span><output id="best">—</output></div></div>
+<div class="actions"><button id="start" class="primary" type="button">Start</button><button id="pause" type="button">Pause</button></div><p id="status" role="status"></p>
+</div>
+</section>
+<noscript>JavaScript is needed to play the mini-games.</noscript>
+</main></body></html>
