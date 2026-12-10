@@ -3,28 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b0e21">
+<meta name="theme-color" content="#001133">
 <title>Arcade | iLiam</title>
 <link rel="icon" href="images/favicon.png">
 <style>
-:root{color-scheme:dark;--ink:#f1eeff;--soft:#b3b4d2;--tone:#79f8aa;--line:#373752;--panel:#14172d}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 25% 0%,#29205b,transparent 55%),radial-gradient(ellipse at 100% 35%,#1b2447,transparent 52%),#0b0e21;color:var(--ink);font:500 16px/1.45 system-ui,sans-serif;min-height:100svh}
-a{color:#b7f4ff;text-decoration-thickness:1px;text-underline-offset:3px}button{font:inherit;color:inherit;cursor:pointer}button:disabled{cursor:default}button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #fff;outline-offset:3px}
-main{width:min(980px,calc(100% - 28px));margin:auto;padding:22px 0 40px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:10px}.brand,.tag{letter-spacing:.16em;text-transform:uppercase;font-size:.68rem;font-weight:800}.tag{color:#e2d4ff;border:1px solid #5c4e82;padding:5px 9px;border-radius:20px}
-.hero{margin:20px 0}.hero .tagline{color:#bfb1ff;font-size:.7rem;letter-spacing:.19em;font-weight:800;text-transform:uppercase;margin:0}.hero h1{font-size:clamp(3rem,10vw,5.4rem);line-height:1;letter-spacing:-.07em;margin:6px 0;background:linear-gradient(105deg,#ecedff,#c7adff 55%,#80edff);color:#e9deff;background-clip:text;-webkit-text-fill-color:transparent}.hero p:last-child{color:var(--soft);margin:8px 0 0}
-.catalog{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:15px}.pick{padding:10px 8px;border:1px solid var(--line);background:#191b35;border-radius:12px;min-height:70px;font-size:.83rem;font-weight:750;text-align:left}.pick span{display:block;color:var(--accent);font-size:1.1rem;line-height:1;margin-bottom:7px}.pick[aria-pressed=true]{border-color:var(--accent);background:#272743;box-shadow:inset 0 -2px var(--accent)}.pick:hover{background:#2a2a48}
-.cabinet{background:linear-gradient(140deg,#1f203b,#111428 72%);border:1px solid #4b4668;border-radius:20px;padding:16px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(180px,1fr);gap:18px;align-items:start;box-shadow:0 12px 34px #0005}.field{min-width:0}.stage{overflow:hidden;border-radius:12px;background:#0b1223;border:1px solid #48506c;position:relative}canvas{display:block;width:100%;aspect-ratio:360/260;touch-action:none}.stage [hidden],[hidden]{display:none!important}
-.grid{display:grid;gap:7px;padding:12px;aspect-ratio:360/260}.memory{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}.tic{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));width:min(100%,370px);margin:auto}
-.tile{border:1px solid #554a86;background:#262344;border-radius:9px;min-height:36px;font-size:clamp(1.15rem,5vw,2.2rem);line-height:1;letter-spacing:0;font-weight:850;color:var(--tone);padding:0}.tile:hover:not([aria-disabled=true]){background:#373363}.tile[data-state=matched]{background:#163947;color:#97ffd3;border-color:#3a9f8a}.tile[data-state=open]{background:#39355c}
-.panel h2{font-size:1.6rem;line-height:1.1;margin:4px 0}.panel p{color:var(--soft);margin:8px 0}.panel .tagline{color:var(--tone);font-weight:850;font-size:.68rem;letter-spacing:.13em}.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:13px 0}.stat{background:#0d1022;border:1px solid #353752;border-radius:10px;padding:7px 10px;color:var(--soft);font-size:.74rem}.stat output{display:block;font-size:1.2rem;color:var(--ink);font-weight:800}.actions{display:flex;flex-wrap:wrap;gap:8px}.actions button,.controls button{border:1px solid #554a86;border-radius:9px;background:#262344;min-height:44px;padding:7px 13px;font-weight:750}.actions .primary{color:#141329;background:var(--tone);border-color:var(--tone)}.actions button:disabled{opacity:.54}.controls{display:flex;justify-content:center;gap:7px;flex-wrap:wrap;margin-top:9px}.controls button{min-width:48px;touch-action:none;font-size:1.16rem;user-select:none}.controls button:active{background:#45406d}.help{color:var(--soft);font-size:.82rem;margin:9px 0 0}.panel #status{min-height:1.5em;color:var(--tone);font-weight:700;font-size:.9rem}
-@media(max-width:650px){main{padding-top:14px}.cabinet{grid-template-columns:1fr;gap:10px;padding:10px}.panel{grid-row:1}.panel h2{font-size:1.3rem}.panel p{margin:4px 0}.stats{margin:7px 0}.catalog{grid-template-columns:repeat(3,1fr);margin-bottom:10px}.pick{min-height:51px;padding:7px;font-size:.72rem}.pick span{margin-bottom:4px}.hero{margin:14px 0}.hero h1{font-size:3.2rem}}
+:root{color-scheme:dark;--tone:#79f8aa}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(#001133,#000011);color:white;font:16px/1.45 Verdana,Arial,sans-serif}
+a{color:#9ffaff}button{font:inherit;color:inherit;cursor:pointer}button:disabled{cursor:default}
+button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid white;outline-offset:3px}
+main{width:min(920px,calc(100% - 24px));margin:auto;padding:18px 0 36px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}.tag{font-size:.72rem;color:#8ddcff;font-weight:bold}
+.brand,.actions .primary{color:white;background:linear-gradient(#52d7ff,#005fe8);text-decoration:none;text-shadow:0 1px 2px #00325e;border:2px outset #66dcff;font-weight:bold}.brand{padding:7px 12px}
+.hero{text-align:center;margin:22px 0 15px;padding-bottom:12px;border-bottom:3px solid cyan;box-shadow:0 5px 10px -6px cyan}
+.hero h1{font-size:clamp(2.5rem,9vw,4.1rem);line-height:1.05;letter-spacing:3px;margin:0;text-transform:uppercase;color:white;text-shadow:0 0 9px cyan,0 0 24px #00c8ff}
+.hero p{margin:7px 0 0;color:#a6f7ff;font-size:.88rem}
+.catalog{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:0 0 12px}
+.pick,.controls button,.actions button{border:2px outset #72dfff;border-radius:3px;background:linear-gradient(#124576,#08203e);font-weight:bold;text-shadow:0 1px 2px #00132a}
+.pick{min-height:48px;padding:6px;font-size:.78rem;text-transform:uppercase}.pick span{color:var(--accent);margin-right:4px}
+.pick[aria-pressed=true]{border:2px inset #84ffff;background:#092340;color:#acffff;text-shadow:0 0 7px #02b4f9}
+.pick:hover,.controls button:hover,.actions button:hover:not(:disabled){filter:brightness(1.2)}
+.cabinet{background:#071b34;border:2px solid cyan;box-shadow:0 0 13px #00edff65;padding:12px;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(175px,1fr);gap:14px;align-items:start}
+.field{min-width:0}.stage{overflow:hidden;background:#061126;border:2px inset #43c9f4}
+canvas{display:block;width:100%;aspect-ratio:360/260;touch-action:none}
+[hidden]{display:none!important}
+.grid{display:grid;gap:6px;padding:10px;aspect-ratio:360/260}.memory{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}.tic{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));width:min(100%,370px);margin:auto}
+.tile{border:2px outset #5cbded;background:linear-gradient(#124975,#0b2d4d);min-height:36px;font-size:clamp(1.1rem,5vw,2.1rem);line-height:1;font-weight:bold;color:var(--tone);padding:0}.tile:hover:not([aria-disabled=true]){background:#195a84}.tile[data-state=matched]{background:#103c3c;color:#97ffd3;border-color:#56b8a4}.tile[data-state=open]{background:#0c253e;border-style:inset}
+.panel h2{font-size:1.35rem;line-height:1.15;margin:4px 0;text-shadow:0 0 8px #00dfff}.panel p{color:#c9e9ff;margin:8px 0;font-size:.88rem}.panel .tagline{color:#84eeff;font-weight:bold;font-size:.69rem;letter-spacing:1px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:11px 0}.stat{background:#031429;border:1px solid #47a6cf;padding:5px 8px;color:#b4e5ff;font-size:.7rem}.stat output{display:block;font-size:1.1rem;color:white;font-weight:bold}
+.actions{display:flex;flex-wrap:wrap;gap:7px}.actions button,.controls button{min-height:44px;padding:5px 12px}.actions button:disabled{opacity:.5}
+.controls{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:7px}.controls button{min-width:44px;touch-action:none;font-size:1.15rem;user-select:none}.controls button:active{border-style:inset}
+.help{font-size:.8rem;color:#b3dff7;margin:7px 0 0}.panel #status{min-height:1.5em;color:#94ffff;font-weight:bold}
+@media(max-width:650px){main{padding-top:10px}.cabinet{grid-template-columns:1fr;gap:8px;padding:8px}.panel{grid-row:1}.panel p{margin:4px 0}.stats{margin:6px 0}.catalog{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px}.pick{min-height:44px;font-size:.68rem}.hero{margin:12px 0}.hero h1{font-size:2.6rem}}
 </style>
-<script type="module" src="arcade.js?v=1"></script>
+<script type="module" src="arcade.js?v=2"></script>
 </head>
 <body><main>
 <div class="top"><a class="brand" href="other.html">← Back to Other</a><span class="tag">Hidden Games &amp; Pages</span></div>
-<header class="hero"><p class="tagline">iLiam • Pocket cabinet</p><h1>Arcade</h1><p>Five mini-games. Pick one and play.</p></header>
+<header class="hero"><h1>Arcade</h1><p>Pick a mini-game!</p></header>
 <nav id="catalog" class="catalog" aria-label="Choose a mini-game"></nav>
 <section class="cabinet" aria-labelledby="game-title">
 <div class="field"><div class="stage">
@@ -38,7 +54,7 @@ main{width:min(980px,calc(100% - 28px));margin:auto;padding:22px 0 40px}
 </div><p id="help" class="help"></p></div>
 <div class="panel"><span id="slot" class="tagline"></span><h2 id="game-title"></h2><p id="hint"></p>
 <div class="stats"><div class="stat"><span id="score-label">Score</span><output id="score">0</output></div><div class="stat"><span id="best-label">Best</span><output id="best">—</output></div></div>
-<div class="actions"><button id="start" class="primary" type="button">Start</button><button id="pause" type="button">Pause</button></div><p id="status" role="status"></p>
+<div class="actions"><button id="start" class="primary" type="button">Play</button><button id="pause" type="button">Pause</button></div><p id="status" role="status"></p>
 </div>
 </section>
 <noscript>JavaScript is needed to play the mini-games.</noscript>

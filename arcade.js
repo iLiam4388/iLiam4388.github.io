@@ -52,7 +52,7 @@ function ui(){
  const score=id==='memory'?s.moves:id==='tic'?(s.phase==='won'?'Win':s.phase==='draw'?'Draw':s.phase==='over'?'Loss':'—'):fmt(s.score);
  if($('score').textContent!==String(score))$('score').textContent=score;
  $('best').textContent=bank[id]!=null?fmt(bank[id]):id==='tic'?'0':'—';
- $('start').textContent=s.phase==='ready'?'Start':s.phase==='playing'||s.phase==='paused'?'Restart':'Play again';
+ $('start').textContent=s.phase==='ready'?'Play':s.phase==='playing'||s.phase==='paused'?'Restart':'Play again';
  $('pause').hidden=games[id].type!=='motion';$('pause').disabled=!['playing','paused'].includes(s.phase);$('pause').textContent=s.phase==='paused'?'Resume':'Pause';
  const msg=status();if($('status').textContent!==msg)$('status').textContent=msg;
  tiles.forEach((b,i)=>{
@@ -76,7 +76,7 @@ function playTile(i){
 function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
 function dot(x,y,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
 function paint(){
- rect(0,0,W,H,'#0c1427');ctx.strokeStyle='#1c2944';ctx.lineWidth=1;ctx.beginPath();
+ rect(0,0,W,H,'#00101e');ctx.strokeStyle='#17314c';ctx.lineWidth=1;ctx.beginPath();
  for(let x=0;x<=W;x+=20){ctx.moveTo(x,0);ctx.lineTo(x,H);}
  for(let y=0;y<=H;y+=20){ctx.moveTo(0,y);ctx.lineTo(W,y);}
  ctx.stroke();
@@ -91,9 +91,9 @@ function paint(){
   for(const r of s.rocks){dot(r.x,r.y,r.r,'#bf94f8');dot(r.x-r.r*.3,r.y-r.r*.15,r.r*.26,'#7c55af');}
   ctx.fillStyle='#81f9e8';ctx.beginPath();ctx.moveTo(s.ship,222);ctx.lineTo(s.ship-12,246);ctx.lineTo(s.ship,241);ctx.lineTo(s.ship+12,246);ctx.closePath();ctx.fill();
  }
- if(s.phase!=='playing'){
+ if(s.phase!=='playing'&&s.phase!=='ready'){
   rect(0,H/2-24,W,48,'#06091cdd');ctx.fillStyle='#f1ecff';ctx.font='800 18px system-ui';ctx.textAlign='center';
-  ctx.fillText(({ready:'PRESS START',paused:'PAUSED',won:'YOU WIN!',over:'GAME OVER'})[s.phase]||'',W/2,H/2+6);
+  ctx.fillText(({paused:'PAUSED',won:'YOU WIN!',over:'GAME OVER'})[s.phase]||'',W/2,H/2+6);
  }
 }
 function loop(t){
