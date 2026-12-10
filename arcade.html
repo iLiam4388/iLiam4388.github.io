@@ -12,17 +12,17 @@
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:linear-gradient(to bottom,#001133,#000011);font-family:Verdana,Arial,sans-serif;color:white;text-align:center}
 button{font:inherit;cursor:pointer}button:disabled{cursor:default}
-button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #0077d9;outline-offset:3px}
+button:focus-visible,a:focus-visible,#screen:focus-visible{outline:3px solid #0077d9;outline-offset:3px}
 .hero{background:linear-gradient(to bottom,#001a44,#000011);padding:30px 12px 24px}
 .hero h1{font-size:clamp(2.5rem,9vw,4rem);margin:0 0 12px;letter-spacing:2px;text-shadow:0 0 10px cyan,0 0 25px cyan,0 0 50px cyan}
-.brand{display:inline-block;padding:10px 20px;border-radius:14px;background:linear-gradient(to bottom,#0074b8,#0056d6);color:#fff;font-weight:bold;text-decoration:none;text-shadow:0 1px 2px #002b55;box-shadow:0 0 15px cyan}
+.brand{display:inline-block;padding:10px 20px;border-radius:14px;background:linear-gradient(to bottom,#168bd7,#1271c9);color:#fff;font-weight:bold;text-decoration:none;text-shadow:0 1px 2px #001732,0 0 3px #001732;box-shadow:0 0 15px cyan}
 .catalog,.divider{background:#050505;border-block:4px solid cyan;box-shadow:0 0 20px cyan}
 .catalog{padding:12px}
-.pick{min-height:44px;margin:5px;padding:10px 14px;border:0;border-radius:14px;color:#fff;font-weight:900;text-shadow:0 1px 2px #000;box-shadow:0 0 12px cyan;background:linear-gradient(to bottom,#0074b8,#0056d6)}
-.pick:nth-child(2){background:linear-gradient(to bottom,#197a45,#006333)}
-.pick:nth-child(3){background:linear-gradient(to bottom,#aa267f,#8c1980)}
-.pick:nth-child(4){background:linear-gradient(to bottom,#a75c00,#814300)}
-.pick:nth-child(5){background:linear-gradient(to bottom,#7852bc,#6134ac)}
+.pick{min-height:44px;margin:5px;padding:10px 14px;border:0;border-radius:14px;color:#fff;font-weight:900;text-shadow:0 1px 2px #10192b,0 0 3px #10192b;box-shadow:0 0 12px cyan;background:linear-gradient(to bottom,#168bd7,#1271c9)}
+.pick:nth-child(2){background:linear-gradient(to bottom,#32a866,#158048)}
+.pick:nth-child(3){background:linear-gradient(to bottom,#df53ab,#bb2c94)}
+.pick:nth-child(4){background:linear-gradient(to bottom,#e39a28,#b87515)}
+.pick:nth-child(5){background:linear-gradient(to bottom,#9d76e9,#8055c7)}
 .pick span{margin-right:5px}.pick[aria-pressed=true]{outline:2px solid white;outline-offset:2px;text-decoration:underline}
 .pick:focus-visible{outline:3px dashed white;outline-offset:3px}
 .cabinet{width:min(70%,800px);margin:35px auto;padding:22px 30px;background:linear-gradient(to bottom,#fff,#ddd);color:black;border-radius:18px;box-shadow:0 0 25px cyan;color-scheme:light}
@@ -31,37 +31,68 @@ button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #007
 #slot{font-size:.72rem;font-weight:bold;color:#444}
 .stats{margin:10px 0}.stat{display:inline-block;margin:0 12px;font-size:.85rem}.stat output{margin-inline-start:.35em;font-weight:bold}
 .actions button,.controls button{min-height:44px;padding:5px 14px;margin:3px;font-weight:bold}
-.actions .primary{background:linear-gradient(to bottom,#0074b8,#0056d6);color:#fff;border:1px solid #0058a3;border-radius:9px}.actions button:disabled{color:#666;background:#e4e4e4;border:1px solid #aaa;border-radius:9px}
+.actions .primary{background:linear-gradient(to bottom,#168bd7,#1271c9);color:#fff;border:1px solid #0058a3;border-radius:9px;text-shadow:0 1px 2px #001732,0 0 3px #001732}.actions button:disabled{color:#666;background:#e4e4e4;border:1px solid #aaa;border-radius:9px}
 .panel #status{min-height:1.25em;font-weight:bold}
 .field{max-width:540px;margin:auto}.stage{overflow:hidden;background:#061126;border:2px inset #767676}
-canvas{display:block;width:100%;aspect-ratio:360/260;touch-action:none}
+#screen{display:block;width:100%;height:auto;aspect-ratio:360/260;touch-action:none}
+.icon-defs{position:absolute;pointer-events:none}.icon{width:1em;height:1em;vertical-align:-.14em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.pick .icon,.actions .icon{margin-inline-end:.33em}.tile .icon{width:1.12em;height:1.12em}.controls .icon{vertical-align:middle}
+#screen>*{pointer-events:none}
 [hidden]{display:none!important}
 .grid{display:grid;gap:6px;padding:10px;aspect-ratio:360/260}.memory{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}.tic{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));width:min(100%,370px);margin:auto}
 .tile{border:2px outset #bbb;background:#ebebeb;color:#17242e;font-weight:bold;font-size:clamp(1.1rem,5vw,2.1rem);line-height:1;padding:0;min-width:0;min-height:0}
 .tile[data-state=open]{background:#bdebff;border-style:inset}.tile[data-state=matched]{background:#b7efc7}
-.controls{margin-top:7px}.controls button{min-width:44px;touch-action:none;font-size:1.15rem;user-select:none}
+.controls{margin-top:7px}.controls button{min-width:44px;background:#f6fbff;color:#073761;border:1px solid #8bb8df;border-radius:9px;touch-action:none;font-size:1.15rem;user-select:none}
 .help{font-size:.8rem;margin:7px 0 0;color:#303030}
 .divider{height:4px;border:0;background:cyan}.footer{padding:20px;color:cyan}
 @media(max-width:700px){.hero{padding:16px 10px}.cabinet{width:calc(100% - 26px);margin:22px auto;padding:14px 12px}.catalog{padding:9px 4px}.pick{font-size:.85rem;padding:8px 10px}}
 </style>
-<script type="module" src="arcade.js?v=2"></script>
+<script type="module" src="arcade.js?v=3"></script>
 </head>
-<body><main>
-<header class="hero"><h1>ARCADE</h1><a class="brand" href="hidden-games.html">← BACK TO HIDDEN GAMES</a></header>
+<body><svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" width="0" height="0"><defs>
+<symbol id="arc-snake" viewBox="0 0 24 24"><path d="M3 16h3v-4h5V7h7v4h-4v6H9v4H3z"/><circle cx="19" cy="4" r="1" fill="currentColor" stroke="none"/></symbol>
+<symbol id="arc-bricks" viewBox="0 0 24 24"><path d="M3 3h8v4H3zM13 3h8v4h-8zM6 9h8v4H6zM6 21h12"/><circle cx="16" cy="17" r="1.5"/></symbol>
+<symbol id="arc-dodge" viewBox="0 0 24 24"><path d="m12 3 2.6 5.8L21 9.5l-4.8 4.3 1.4 6.2-5.6-3.3L6.4 20l1.4-6.2L3 9.5l6.4-.7z"/></symbol>
+<symbol id="arc-memory" viewBox="0 0 24 24"><rect x="6" y="4" width="13" height="15" rx="2"/><path d="M3 8v12a2 2 0 0 0 2 2h9m-5-11 3-3 3 3-3 3z"/></symbol>
+<symbol id="arc-tic" viewBox="0 0 24 24"><path d="M9 3v18m6-18v18M3 9h18M3 15h18M4 4l3 3m0-3L4 7"/></symbol>
+<symbol id="arc-left" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+<symbol id="arc-right" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="arc-up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+<symbol id="arc-down" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></symbol>
+<symbol id="arc-play" viewBox="0 0 24 24"><path d="m8 4 13 8-13 8z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="arc-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
+<symbol id="arc-restart" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 6m-2-6V5m0 6h6"/></symbol>
+<symbol id="arc-star" viewBox="0 0 24 24"><path d="m12 2 3 7 7 .7-5.2 5 1.5 7.3-6.3-4-6.3 4 1.5-7.3L2 9.7 9 9z"/></symbol>
+<symbol id="arc-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></symbol>
+<symbol id="arc-triangle" viewBox="0 0 24 24"><path d="m12 3 9 17H3z"/></symbol>
+<symbol id="arc-diamond" viewBox="0 0 24 24"><path d="m12 2 9 10-9 10-9-10z"/></symbol>
+<symbol id="arc-hexagon" viewBox="0 0 24 24"><path d="m8 3 8 0 5 9-5 9H8l-5-9z"/></symbol>
+<symbol id="arc-heart" viewBox="0 0 24 24"><path d="M12 21 4 13C-1 7 7 1 12 7c5-6 13 0 8 6z"/></symbol>
+<symbol id="arc-question" viewBox="0 0 24 24"><path d="M9 7a3 3 0 1 1 5 3c-1.3 1-2 1.5-2 4m0 4v.1"/></symbol>
+<symbol id="arc-x" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+<symbol id="arc-o" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></symbol>
+<symbol id="arc-empty" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
+</defs></svg><main>
+<header class="hero"><h1>ARCADE</h1><a class="brand" href="hidden-games.html"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#arc-left"></use></svg> BACK TO HIDDEN GAMES</a></header>
 <nav id="catalog" class="catalog" aria-label="Choose a mini-game"></nav>
 <section class="cabinet" aria-labelledby="game-title">
 <div class="panel"><span id="slot" class="tagline"></span><h2 id="game-title"></h2><p id="hint"></p>
 <div class="stats"><div class="stat"><span id="score-label">Score</span><output id="score">0</output></div><div class="stat"><span id="best-label">Best</span><output id="best">—</output></div></div>
-<div class="actions"><button id="start" class="primary" type="button">Play</button><button id="pause" type="button">Pause</button></div><p id="status" role="status"></p>
+<div class="actions"><button id="start" class="primary" type="button"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#arc-play"></use></svg><span>Play</span></button><button id="pause" type="button"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#arc-pause"></use></svg><span>Pause</span></button></div><p id="status" role="status"></p>
 </div>
 <div class="field"><div class="stage">
-<canvas id="screen" width="360" height="260" tabindex="0" aria-label="Arcade game board" aria-describedby="help"></canvas>
+<svg id="screen" width="360" height="260" viewBox="0 0 360 260" tabindex="0" role="img" aria-label="Arcade game board" aria-describedby="help">
+<defs><pattern id="arc-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0 20V0H20" fill="none" stroke="#17314c"/></pattern></defs>
+<rect width="360" height="260" fill="#00101e"/><rect width="360" height="260" fill="url(#arc-grid)"/>
+<g id="pieces"></g>
+<g id="game-overlay" hidden aria-hidden="true"><rect y="106" width="360" height="48" fill="#06091c" fill-opacity=".87"/><text id="overlay-text" x="180" y="136" text-anchor="middle" fill="#f1ecff" font-family="system-ui,sans-serif" font-weight="800" font-size="18"></text></g>
+</svg>
 <div id="board" class="grid" aria-label="Game board" hidden></div>
 </div><div id="controls" class="controls" aria-label="Touch controls">
-<button type="button" data-dir="left" aria-label="Move left">←</button>
-<button type="button" data-dir="up" aria-label="Move up">↑</button>
-<button type="button" data-dir="down" aria-label="Move down">↓</button>
-<button type="button" data-dir="right" aria-label="Move right">→</button>
+<button type="button" data-dir="left" aria-label="Move left"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#arc-left"></use></svg></button>
+<button type="button" data-dir="up" aria-label="Move up"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#arc-up"></use></svg></button>
+<button type="button" data-dir="down" aria-label="Move down"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#arc-down"></use></svg></button>
+<button type="button" data-dir="right" aria-label="Move right"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#arc-right"></use></svg></button>
 </div><p id="help" class="help"></p></div>
 </section>
 <noscript>JavaScript is needed to play the mini-games.</noscript>

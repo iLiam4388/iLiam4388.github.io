@@ -40,3 +40,15 @@ test('Tic-Tac-Toe alternates, AI blocks, and results include wins and draws',()=
  const w=fresh('tic');w.cells=['X','X','','O','O','','','',''];mark(w,2,'X');assert.equal(winner(w.cells),'X');assert.equal(w.phase,'won');
  const d=fresh('tic');d.cells=['X','O','X','X','X','O','O','X',''];d.turn='O';mark(d,8,'O');assert.equal(d.phase,'draw');
 });
+
+test('Arcade SVG board and icons are present without a canvas dependency',()=>{
+ const html=readFileSync(new URL('../arcade.html',import.meta.url),'utf8');
+ const js=readFileSync(new URL('../arcade.js',import.meta.url),'utf8');
+ assert.doesNotMatch(html,/<canvas\b/);
+ assert.match(html,/<svg id="screen"[^>]*viewBox="0 0 360 260"/);
+ assert.match(html,/<g id="pieces"/);
+ for(const name of [...Object.keys(games),'left','right','up','down','play','pause','restart','star','circle','triangle','diamond','hexagon','heart','question','x','o','empty']){
+  assert.ok(html.includes('id="arc-'+name+'"'),name);
+ }
+ assert.doesNotMatch(js,/getContext\(/);
+});
