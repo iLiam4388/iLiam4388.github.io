@@ -7,31 +7,33 @@
 <title>Arcade | iLiam</title>
 <link rel="icon" href="images/favicon.png">
 <style>
-/* Layout and colors from the original iLiam home page: banner, .nav and .content-card. */
+/* Site chrome follows index.html: banner, nav links, content card, and footer. */
 :root{color-scheme:dark;--tone:#79f8aa}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:linear-gradient(to bottom,#001133,#000011);font-family:Verdana,Arial,sans-serif;color:white;text-align:center}
+body{margin:0;font-family:Verdana,Arial,sans-serif;background:linear-gradient(to bottom,#001133,#000011);color:white;text-align:center;min-height:100vh}
 button{font:inherit;cursor:pointer}button:disabled{cursor:default}
 button:focus-visible,a:focus-visible,#screen:focus-visible{outline:3px solid #0077d9;outline-offset:3px}
-.hero{background:linear-gradient(to bottom,#001a44,#000011);padding:30px 12px 24px}
+.hero{width:100%;padding:40px 0 35px;background:linear-gradient(to bottom,#001a44,#000011);}
 .hero h1{font-size:clamp(2.5rem,9vw,4rem);margin:0 0 12px;letter-spacing:2px;text-shadow:0 0 10px cyan,0 0 25px cyan,0 0 50px cyan}
-.brand{display:inline-block;padding:10px 20px;border-radius:14px;background:linear-gradient(to bottom,#168bd7,#1271c9);color:#fff;font-weight:bold;text-decoration:none;text-shadow:0 1px 2px #001732,0 0 3px #001732;box-shadow:0 0 15px cyan}
-.catalog,.divider{background:#050505;border-block:4px solid cyan;box-shadow:0 0 20px cyan}
-.catalog{padding:12px}
-.pick{min-height:44px;margin:5px;padding:10px 14px;border:0;border-radius:14px;color:#fff;font-weight:900;text-shadow:0 1px 2px #10192b,0 0 3px #10192b;box-shadow:0 0 12px cyan;background:linear-gradient(to bottom,#168bd7,#1271c9)}
-.pick:nth-child(2){background:linear-gradient(to bottom,#32a866,#158048)}
-.pick:nth-child(3){background:linear-gradient(to bottom,#df53ab,#bb2c94)}
-.pick:nth-child(4){background:linear-gradient(to bottom,#e39a28,#b87515)}
-.pick:nth-child(5){background:linear-gradient(to bottom,#9d76e9,#8055c7)}
-.pick span{margin-right:5px}.pick[aria-pressed=true]{outline:2px solid white;outline-offset:2px;text-decoration:underline}
+.catalog{padding:18px;background:#050505;border-top:4px solid cyan;border-bottom:4px solid cyan;box-shadow:0 0 20px cyan;}
+.brand,.pick,.actions button,.controls button{display:inline-block;margin:8px;padding:14px 28px;border-radius:14px;color:white;text-decoration:none;font-weight:900;box-shadow:0 0 15px cyan;border:0;min-height:44px}
+.brand,.actions .primary{background:linear-gradient(to bottom,#57c7ff,#006eff);}
+.pick,.actions button,.controls button{line-height:1.15}
+.pick[data-game="snake"]{background:linear-gradient(to bottom,#57c7ff,#006eff);}
+.pick[data-game="bricks"]{background:linear-gradient(to bottom,#66ff99,#00aa44);}
+.pick[data-game="dodge"]{background:linear-gradient(to bottom,#ff8cff,#cc00ff);}
+.pick[data-game="memory"]{background:linear-gradient(to bottom,#ffd86a,#ff9900);}
+.pick[data-game="tic"]{background:linear-gradient(to bottom,#c7a6ff,#6b35c9);}
+.pick[aria-pressed=true]{outline:2px solid white;outline-offset:2px;text-decoration:underline}
 .pick:focus-visible{outline:3px dashed white;outline-offset:3px}
-.cabinet{width:min(70%,800px);margin:35px auto;padding:22px 30px;background:linear-gradient(to bottom,#fff,#ddd);color:black;border-radius:18px;box-shadow:0 0 25px cyan;color-scheme:light}
-.panel h2{margin:0;text-shadow:0 0 10px cyan;font-size:clamp(1.5rem,5vw,2.25rem)}
+.cabinet{width:70%;max-width:850px;margin:35px auto;padding:30px;background:linear-gradient(to bottom,#ffffff,#dddddd);color:black;border-radius:18px;text-align:left;box-shadow:0 0 25px cyan;color-scheme:light}
+.panel h2{font-size:36px;text-shadow:0 0 10px cyan;margin:0}
 .panel p{margin:8px 0;font-size:.9rem}
 #slot{font-size:.72rem;font-weight:bold;color:#444}
 .stats{margin:10px 0}.stat{display:inline-block;margin:0 12px;font-size:.85rem}.stat output{margin-inline-start:.35em;font-weight:bold}
-.actions button,.controls button{min-height:44px;padding:5px 14px;margin:3px;font-weight:bold}
-.actions .primary{background:linear-gradient(to bottom,#168bd7,#1271c9);color:#fff;border:1px solid #0058a3;border-radius:9px;text-shadow:0 1px 2px #001732,0 0 3px #001732}.actions button:disabled{color:#666;background:#e4e4e4;border:1px solid #aaa;border-radius:9px}
+.actions button,.controls button{background:linear-gradient(to bottom,#7df9ff,#007a99);margin:3px;padding:10px 16px}
+.actions .primary{background:linear-gradient(to bottom,#57c7ff,#006eff);}
+.actions button:disabled{color:#666;background:#e4e4e4;box-shadow:none}
 .panel #status{min-height:1.25em;font-weight:bold}
 .field{max-width:540px;margin:auto}.stage{overflow:hidden;background:#061126;border:2px inset #767676}
 #screen{display:block;width:100%;height:auto;aspect-ratio:360/260;touch-action:none}
@@ -42,10 +44,15 @@ button:focus-visible,a:focus-visible,#screen:focus-visible{outline:3px solid #00
 .grid{display:grid;gap:6px;padding:10px;aspect-ratio:360/260}.memory{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}.tic{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));width:min(100%,370px);margin:auto}
 .tile{border:2px outset #bbb;background:#ebebeb;color:#17242e;font-weight:bold;font-size:clamp(1.1rem,5vw,2.1rem);line-height:1;padding:0;min-width:0;min-height:0}
 .tile[data-state=open]{background:#bdebff;border-style:inset}.tile[data-state=matched]{background:#b7efc7}
-.controls{margin-top:7px}.controls button{min-width:44px;background:#f6fbff;color:#073761;border:1px solid #8bb8df;border-radius:9px;touch-action:none;font-size:1.15rem;user-select:none}
+.controls{margin-top:7px;text-align:center}.controls button{min-width:44px;touch-action:none;font-size:1.15rem;user-select:none}
 .help{font-size:.8rem;margin:7px 0 0;color:#303030}
-.divider{height:4px;border:0;background:cyan}.footer{padding:20px;color:cyan}
-@media(max-width:700px){.hero{padding:16px 10px}.cabinet{width:calc(100% - 26px);margin:22px auto;padding:14px 12px}.catalog{padding:9px 4px}.pick{font-size:.85rem;padding:8px 10px}}
+.footer{padding:22px;color:cyan;background:black;border-top:3px solid cyan;}
+@media(max-width:700px){
+ .cabinet{width:86%;padding:20px 16px}
+ .catalog .pick{display:block;width:70%;margin:12px auto}
+ .panel h2{font-size:28px}
+ .controls button{padding-inline:10px}
+}
 </style>
 <script type="module" src="arcade.js?v=3"></script>
 </head>
@@ -96,4 +103,4 @@ button:focus-visible,a:focus-visible,#screen:focus-visible{outline:3px solid #00
 </div><p id="help" class="help"></p></div>
 </section>
 <noscript>JavaScript is needed to play the mini-games.</noscript>
-</main><div class="divider"></div><footer class="footer">iLiam • Hidden Games &amp; Pages</footer></body></html>
+</main><footer class="footer">iLiam • Hidden Games &amp; Pages</footer></body></html>
