@@ -7,42 +7,53 @@
 <title>Arcade | iLiam</title>
 <link rel="icon" href="images/favicon.png">
 <style>
+/* Layout and colors from the original iLiam home page: banner, .nav and .content-card. */
 :root{color-scheme:dark;--tone:#79f8aa}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:linear-gradient(#001133,#000011);color:white;font:16px/1.45 Verdana,Arial,sans-serif}
-a{color:#9ffaff}button{font:inherit;color:inherit;cursor:pointer}button:disabled{cursor:default}
-button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid white;outline-offset:3px}
-main{width:min(920px,calc(100% - 24px));margin:auto;padding:18px 0 36px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:10px}.tag{font-size:.72rem;color:#8ddcff;font-weight:bold}
-.brand,.actions .primary{color:white;background:linear-gradient(#52d7ff,#005fe8);text-decoration:none;text-shadow:0 1px 2px #00325e;border:2px outset #66dcff;font-weight:bold}.brand{padding:7px 12px}
-.hero{text-align:center;margin:22px 0 15px;padding-bottom:12px;border-bottom:3px solid cyan;box-shadow:0 5px 10px -6px cyan}
-.hero h1{font-size:clamp(2.5rem,9vw,4.1rem);line-height:1.05;letter-spacing:3px;margin:0;text-transform:uppercase;color:white;text-shadow:0 0 9px cyan,0 0 24px #00c8ff}
-.hero p{margin:7px 0 0;color:#a6f7ff;font-size:.88rem}
-.catalog{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:0 0 12px}
-.pick,.controls button,.actions button{border:2px outset #72dfff;border-radius:3px;background:linear-gradient(#124576,#08203e);font-weight:bold;text-shadow:0 1px 2px #00132a}
-.pick{min-height:48px;padding:6px;font-size:.78rem;text-transform:uppercase}.pick span{color:var(--accent);margin-right:4px}
-.pick[aria-pressed=true]{border:2px inset #84ffff;background:#092340;color:#acffff;text-shadow:0 0 7px #02b4f9}
-.pick:hover,.controls button:hover,.actions button:hover:not(:disabled){filter:brightness(1.2)}
-.cabinet{background:#071b34;border:2px solid cyan;box-shadow:0 0 13px #00edff65;padding:12px;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(175px,1fr);gap:14px;align-items:start}
-.field{min-width:0}.stage{overflow:hidden;background:#061126;border:2px inset #43c9f4}
+body{margin:0;min-height:100vh;background:linear-gradient(to bottom,#001133,#000011);font-family:Verdana,Arial,sans-serif;color:white;text-align:center}
+button{font:inherit;cursor:pointer}button:disabled{cursor:default}
+button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #0077d9;outline-offset:3px}
+.hero{background:linear-gradient(to bottom,#001a44,#000011);padding:30px 12px 24px}
+.hero h1{font-size:clamp(2.5rem,9vw,4rem);margin:0 0 12px;letter-spacing:2px;text-shadow:0 0 10px cyan,0 0 25px cyan,0 0 50px cyan}
+.brand{display:inline-block;padding:10px 20px;border-radius:14px;background:linear-gradient(to bottom,#c7a6ff,#6b35c9);color:#150d24;font-weight:bold;text-decoration:underline;box-shadow:0 0 15px cyan}
+.catalog,.divider{background:#050505;border-block:4px solid cyan;box-shadow:0 0 20px cyan}
+.catalog{padding:12px}
+.pick{min-height:44px;margin:5px;padding:10px 14px;border:0;border-radius:14px;color:#111;font-weight:900;box-shadow:0 0 12px cyan;background:linear-gradient(to bottom,#57c7ff,#4893ff)}
+.pick:nth-child(2){background:linear-gradient(to bottom,#66ff99,#00aa44)}
+.pick:nth-child(3){background:linear-gradient(to bottom,#ff8cff,#e452ef)}
+.pick:nth-child(4){background:linear-gradient(to bottom,#ffd86a,#ff9900)}
+.pick:nth-child(5){background:linear-gradient(to bottom,#c7a6ff,#a37aea)}
+.pick span{margin-right:5px}.pick[aria-pressed=true]{outline:2px solid white;outline-offset:2px;text-decoration:underline}
+.pick:focus-visible{outline:3px dashed white;outline-offset:3px}
+.cabinet{width:min(70%,800px);margin:35px auto;padding:22px 30px;background:linear-gradient(to bottom,#fff,#ddd);color:black;border-radius:18px;box-shadow:0 0 25px cyan;color-scheme:light}
+.panel h2{margin:0;text-shadow:0 0 10px cyan;font-size:clamp(1.5rem,5vw,2.25rem)}
+.panel p{margin:8px 0;font-size:.9rem}
+#slot{font-size:.72rem;font-weight:bold;color:#444}
+.stats{margin:10px 0}.stat{display:inline-block;margin:0 12px;font-size:.85rem}.stat output{font-weight:bold}
+.actions button,.controls button{min-height:44px;padding:5px 14px;margin:3px;font-weight:bold}
+.actions .primary{background:linear-gradient(to bottom,#57c7ff,#4893ff);color:#111;border:1px solid #0073b8;border-radius:9px}
+.panel #status{min-height:1.25em;font-weight:bold}
+.field{max-width:540px;margin:auto}.stage{overflow:hidden;background:#061126;border:2px inset #767676}
 canvas{display:block;width:100%;aspect-ratio:360/260;touch-action:none}
 [hidden]{display:none!important}
 .grid{display:grid;gap:6px;padding:10px;aspect-ratio:360/260}.memory{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}.tic{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));width:min(100%,370px);margin:auto}
-.tile{border:2px outset #5cbded;background:linear-gradient(#124975,#0b2d4d);min-height:36px;font-size:clamp(1.1rem,5vw,2.1rem);line-height:1;font-weight:bold;color:var(--tone);padding:0}.tile:hover:not([aria-disabled=true]){background:#195a84}.tile[data-state=matched]{background:#103c3c;color:#97ffd3;border-color:#56b8a4}.tile[data-state=open]{background:#0c253e;border-style:inset}
-.panel h2{font-size:1.35rem;line-height:1.15;margin:4px 0;text-shadow:0 0 8px #00dfff}.panel p{color:#c9e9ff;margin:8px 0;font-size:.88rem}.panel .tagline{color:#84eeff;font-weight:bold;font-size:.69rem;letter-spacing:1px}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:11px 0}.stat{background:#031429;border:1px solid #47a6cf;padding:5px 8px;color:#b4e5ff;font-size:.7rem}.stat output{display:block;font-size:1.1rem;color:white;font-weight:bold}
-.actions{display:flex;flex-wrap:wrap;gap:7px}.actions button,.controls button{min-height:44px;padding:5px 12px}.actions button:disabled{opacity:.5}
-.controls{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:7px}.controls button{min-width:44px;touch-action:none;font-size:1.15rem;user-select:none}.controls button:active{border-style:inset}
-.help{font-size:.8rem;color:#b3dff7;margin:7px 0 0}.panel #status{min-height:1.5em;color:#94ffff;font-weight:bold}
-@media(max-width:650px){main{padding-top:10px}.cabinet{grid-template-columns:1fr;gap:8px;padding:8px}.panel{grid-row:1}.panel p{margin:4px 0}.stats{margin:6px 0}.catalog{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px}.pick{min-height:44px;font-size:.68rem}.hero{margin:12px 0}.hero h1{font-size:2.6rem}}
+.tile{border:2px outset #bbb;background:#ebebeb;color:#17242e;font-weight:bold;font-size:clamp(1.1rem,5vw,2.1rem);line-height:1;padding:0;min-width:0;min-height:0}
+.tile[data-state=open]{background:#bdebff;border-style:inset}.tile[data-state=matched]{background:#b7efc7}
+.controls{margin-top:7px}.controls button{min-width:44px;touch-action:none;font-size:1.15rem;user-select:none}
+.help{font-size:.8rem;margin:7px 0 0;color:#303030}
+.divider{height:4px;border:0;background:cyan}.footer{padding:20px;color:cyan}
+@media(max-width:700px){.hero{padding:16px 10px}.cabinet{width:calc(100% - 26px);margin:22px auto;padding:14px 12px}.catalog{padding:9px 4px}.pick{font-size:.85rem;padding:8px 10px}}
 </style>
 <script type="module" src="arcade.js?v=2"></script>
 </head>
 <body><main>
-<div class="top"><a class="brand" href="other.html">← Back to Other</a><span class="tag">Hidden Games &amp; Pages</span></div>
-<header class="hero"><h1>Arcade</h1><p>Pick a mini-game!</p></header>
+<header class="hero"><h1>ARCADE</h1><a class="brand" href="hidden-games.html">← BACK TO HIDDEN GAMES</a></header>
 <nav id="catalog" class="catalog" aria-label="Choose a mini-game"></nav>
 <section class="cabinet" aria-labelledby="game-title">
+<div class="panel"><span id="slot" class="tagline"></span><h2 id="game-title"></h2><p id="hint"></p>
+<div class="stats"><div class="stat"><span id="score-label">Score</span><output id="score">0</output></div><div class="stat"><span id="best-label">Best</span><output id="best">—</output></div></div>
+<div class="actions"><button id="start" class="primary" type="button">Play</button><button id="pause" type="button">Pause</button></div><p id="status" role="status"></p>
+</div>
 <div class="field"><div class="stage">
 <canvas id="screen" width="360" height="260" tabindex="0" aria-label="Arcade game board" aria-describedby="help"></canvas>
 <div id="board" class="grid" aria-label="Game board" hidden></div>
@@ -52,10 +63,6 @@ canvas{display:block;width:100%;aspect-ratio:360/260;touch-action:none}
 <button type="button" data-dir="down" aria-label="Move down">↓</button>
 <button type="button" data-dir="right" aria-label="Move right">→</button>
 </div><p id="help" class="help"></p></div>
-<div class="panel"><span id="slot" class="tagline"></span><h2 id="game-title"></h2><p id="hint"></p>
-<div class="stats"><div class="stat"><span id="score-label">Score</span><output id="score">0</output></div><div class="stat"><span id="best-label">Best</span><output id="best">—</output></div></div>
-<div class="actions"><button id="start" class="primary" type="button">Play</button><button id="pause" type="button">Pause</button></div><p id="status" role="status"></p>
-</div>
 </section>
 <noscript>JavaScript is needed to play the mini-games.</noscript>
-</main></body></html>
+</main><div class="divider"></div><footer class="footer">iLiam • Hidden Games &amp; Pages</footer></body></html>
