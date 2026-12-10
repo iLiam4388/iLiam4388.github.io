@@ -329,7 +329,7 @@ service cloud.firestore {
     match /navBadges/{page} {
       allow read: if true;
       allow create, update: if isAdmin()
-        && page in ['videos', 'photos', 'downloads', 'community', 'store', 'games', 'other']
+        && page in ['videos', 'photos', 'downloads', 'community', 'liamgpt', 'store', 'games', 'other']
         && request.resource.data.keys().hasAll(['enabled', 'text'])
         && request.resource.data.keys().hasOnly(['enabled', 'text', 'endsAt'])
         && (request.resource.data.get('endsAt', null) == null || request.resource.data.endsAt is timestamp)

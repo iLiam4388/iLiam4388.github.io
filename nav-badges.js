@@ -25,7 +25,7 @@ function makeBadge(){
   badge.append(label,mark);return {badge,label};
 }
 const badges=new Map();
-for(const page of ["videos","photos","downloads","community","store","games","other"]){
+for(const page of ["videos","photos","downloads","community","liamgpt","store","games","other"]){
   const link=document.querySelector('.nav a[href="'+page+'.html"]');
   if(!link)continue;
   const {badge,label}=makeBadge();link.append(badge);
