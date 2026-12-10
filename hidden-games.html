@@ -96,6 +96,8 @@ body{
   .empty-card p{font-size:14px}
   .rider-btn{font-size:12px;padding:15px 10px;letter-spacing:0}
 }
+.empty-card .rider-btn strong,.empty-card .rider-btn small{display:block}
+.empty-card .rider-btn small{margin-top:4px;font-size:.7em;font-weight:normal;overflow-wrap:anywhere}
 </style>
 <link rel="stylesheet" href="nav-badges.css?v=1">
 <link rel="stylesheet" href="/account-widget.css?v=20261207-2">
@@ -104,10 +106,10 @@ body{
 <h1 class="page-title">HIDDEN GAMES</h1>
 <a class="back-btn" href="other.html">← BACK TO OTHER</a>
 <div class="divider"></div>
-<!-- Keep these labels as filenames; register new entries in other.html too. -->
+<!-- Show each bold display name above its HTML filename; register new entries in other.html too. -->
 <nav class="empty-card" aria-label="Hidden games">
-  <a class="rider-btn" href="arcade.html">arcade.html</a>
-  <a class="rider-btn" href="vr-forge.html">vr-forge.html</a>
+  <a class="rider-btn" href="arcade.html"><strong>Arcade</strong><small>arcade.html</small></a>
+  <a class="rider-btn" href="vr-forge.html"><strong>VR Forge</strong><small>vr-forge.html</small></a>
 </nav>
 <div class="divider"></div>
 <div class="footer">© <span data-copyright-year>2026</span> iLiam</div>
