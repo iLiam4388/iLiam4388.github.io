@@ -12,11 +12,42 @@ let quotaRequest=null,quotaEpoch=0;
 let pro=false,adminPro=false,accessKnown=false,modelChoice='free',billing=null,billingBusy=false,retry=null;
 const liveBackend='https://iliam-payments-live.onrender.com';
 const clock=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
-function dbOpen(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{const r=indexedDB.open('liamgpt-local',1);r.onupgradeneeded=()=>r.result.createObjectStore('accounts');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});return dbPromise;}
+function dbOpen(){
+ if(!dbPromise){
+  dbPromise=new Promise((resolve,reject)=>{
+   const r=indexedDB.open('liamgpt-local',1);
+   let blocked=false;
+   r.onupgradeneeded=()=>r.result.createObjectStore('accounts');
+   r.onsuccess=()=>{
+    const db=r.result;
+    if(blocked){db.close();return;}
+    db.onversionchange=()=>{db.close();dbPromise=null;};
+    resolve(db);
+   };
+   r.onerror=()=>reject(r.error);
+   r.onblocked=()=>{blocked=true;reject(Error('Local image cache is busy.'));};
+  }).catch(e=>{dbPromise=null;throw e;});
+ }
+ return dbPromise;
+}
 async function load(uid){const db=await dbOpen();return new Promise((resolve,reject)=>{const r=db.transaction('accounts').objectStore('accounts').get(uid);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
-function persistLocal(){if(!user)return;const uid=user.uid,snapshot=structuredClone({chats:localCache,active});saveQueue=saveQueue.catch(()=>{}).then(async()=>{const db=await dbOpen();await new Promise((resolve,reject)=>{const t=db.transaction('accounts','readwrite');t.objectStore('accounts').put(snapshot,uid);t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error);});}).catch(()=>{if(user?.uid===uid)$('status').textContent='Local storage unavailable; download important images before closing.';});}
+function persistLocal(){
+ if(!user)return Promise.resolve(false);
+ const uid=user.uid,snapshot=structuredClone({chats:localCache,active});
+ saveQueue=saveQueue.then(async()=>{
+  const db=await dbOpen();
+  await new Promise((resolve,reject)=>{
+   const t=db.transaction('accounts','readwrite');
+   t.oncomplete=resolve;
+   t.onabort=()=>reject(t.error);
+   t.objectStore('accounts').put(snapshot,uid);
+  });
+  return true;
+ }).catch(()=>false);
+ return saveQueue;
+}
 function selected(){return chats.find(c=>c.id===active);}
-function cacheChat(c){const old=localCache.findIndex(x=>x.id===c.id);const clone=structuredClone(c);if(old<0)localCache.push(clone);else localCache[old]=clone;persistLocal();}
+function cacheChat(c){const old=localCache.findIndex(x=>x.id===c.id);const clone=structuredClone(c);if(old<0)localCache.push(clone);else localCache[old]=clone;return persistLocal();}
 function history(c){const out=[];if(!Array.isArray(c?.messages))return out;let bytes=0;for(let i=c.messages.length-2;i>=0&&out.length<32;i-=2){const pair=c.messages.slice(i,i+2).map(m=>({role:m.role,content:m.text}));const size=pair.reduce((n,m)=>n+new TextEncoder().encode(m.content).length,0);if(pair.some(m=>m.content.length>16000)||bytes+size>24000)break;out.unshift(...pair);bytes+=size;}return out;}
 function setSidebar(show){document.querySelector('.layout').classList.toggle('collapsed',!show);$('toggle-history').setAttribute('aria-expanded',String(show));}
 $('toggle-history').onclick=()=>setSidebar($('toggle-history').getAttribute('aria-expanded')!=='true');setSidebar(!matchMedia('(max-width:650px)').matches);
@@ -44,8 +75,8 @@ async function api(account,path,body){const token=await account.getIdToken();con
 async function action(account,kind,id,extra={}){return api(account,'/ai-test/chat-action',{action:kind,id,...extra});}
 function hydrate(meta,turns){
  const old=localCache.find(c=>c.id===meta.id),messages=[];
- for(const t of turns){const pos=messages.length;messages.push({role:'user',text:t.prompt});const m={role:'assistant',text:t.answer,kind:t.kind};
-  const prev=old?.messages?.[pos+1];if(t.kind==='image'&&prev?.image instanceof Blob&&old.messages[pos]?.text===t.prompt)m.image=prev.image;
+ for(const t of turns){const pos=messages.length;messages.push({role:'user',text:t.prompt});const m={role:'assistant',text:t.answer,kind:t.kind,seq:t.seq};
+  const prev=old?.messages?.[pos+1];if(t.kind==='image'&&prev?.image instanceof Blob&&old.messages[pos]?.text===t.prompt&&(prev.seq===undefined||prev.seq===t.seq)&&prev.text===t.answer)m.image=prev.image;
   messages.push(m);}
  return {...meta,messages};
 }
@@ -72,13 +103,13 @@ async function reloadList(account){const data=await api(account,'/ai-test/chats'
 async function loadCloud(account,id){
  const data=await action(account,'get',id);
  const c=hydrate(data.chat,data.turns);
- const token=await account.getIdToken();
+ let token;
  for(let i=0;i<data.turns.length;i++){const t=data.turns[i],m=c.messages[i*2+1];if(t.kind!=='image'||m.image instanceof Blob)continue;
- try{const res=await fetch(backend+'/ai-test/image/'+encodeURIComponent(id)+'/'+t.seq,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});if(res.ok&&res.headers.get('content-type')?.startsWith('image/jpeg'))m.image=await verifiedImage(await res.blob());}catch{}
+ try{token??=await account.getIdToken();const res=await fetch(backend+'/ai-test/image/'+encodeURIComponent(id)+'/'+t.seq,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});if(res.ok&&res.headers.get('content-type')?.startsWith('image/jpeg'))m.image=await verifiedImage(await res.blob());}catch{}
  }
  return c;
 }
-function install(c){const i=chats.findIndex(x=>x.id===c.id);if(i<0)chats.unshift(c);else chats[i]=c;if(active!==c.id)retry=null;active=c.id;cacheChat(c);}
+function install(c){const i=chats.findIndex(x=>x.id===c.id);if(i<0)chats.unshift(c);else chats[i]=c;if(active!==c.id)retry=null;active=c.id;return cacheChat(c);}
 async function selectCloud(id){
  if(!user||busy||!loaded)return;const account=user,token=epoch;busy=true;update();$('status').textContent='Loading conversation…';
  try{const list=await reloadList(account),c=await loadCloud(account,id);if(token!==epoch)return;chats=list;install(c);$('prompt').value='';$('status').textContent='';if(matchMedia('(max-width:650px)').matches)setSidebar(false);}
@@ -153,12 +184,20 @@ $('form').onsubmit=async e=>{
   const r=await api(account,'/ai-test/generate',{kind,prompt,chatId:c.id,expectedCount,timezone:clock(),model:modelChoice});if(id!==epoch)return;
   if(!r?.turn||!['text','image'].includes(r.kind)||r.turn.kind!==r.kind||typeof r.turn.answer!=='string')throw Error('Unexpected AI response.');
   remaining=r.remaining;limits=r.limits||limits;pro=r.pro===true;adminPro=r.adminPro===true;if(!pro)modelChoice='free';
-  const answer={role:'assistant',text:r.turn.answer,kind:r.kind};
+  const answer={role:'assistant',text:r.turn.answer,kind:r.kind,seq:r.turn.seq};
   if(r.kind==='image')answer.image=await imageFromResponse(r.image);
   if(id!==epoch)return;
-  if(c.messages.length/2===r.turn.seq){if(!c.messages.length&&c.title==='New conversation')c.title=prompt.slice(0,80);c.messages.push({role:'user',text:r.turn.prompt},answer);c.count=r.turn.seq+1;cacheChat(c);}
-  else{const fresh=await loadCloud(account,c.id);if(id!==epoch)return;const m=fresh.messages[r.turn.seq*2+1];if(m&&answer.image)m.image=answer.image;install(fresh);}
-  $('status').textContent=r.kind==='image'?(r.synced===false?'Image saved locally; cross-device sync unavailable.':kind==='auto'?'Auto selected Image generation.':''):kind==='auto'?'Auto selected Chat.':'';
+  let localSave;
+  if(c.messages.length/2===r.turn.seq){if(!c.messages.length&&c.title==='New conversation')c.title=prompt.slice(0,80);c.messages.push({role:'user',text:r.turn.prompt},answer);c.count=r.turn.seq+1;localSave=cacheChat(c);}
+  else{const fresh=await loadCloud(account,c.id);if(id!==epoch)return;const m=fresh.messages[r.turn.seq*2+1];if(m&&answer.image)m.image=answer.image;localSave=install(fresh);}
+  const savedLocally=r.kind==='image'?await localSave:false;
+  if(id!==epoch)return;
+  $('status').textContent=r.kind==='image'
+   ? (!savedLocally&&!r.synced?'Image could not be saved. Download it before leaving.':
+      !r.synced?'Image saved in this browser only.':
+      !savedLocally?'Image synced, but this browser could not save a local copy.':
+      kind==='auto'?'Auto selected Image generation.':'')
+   : kind==='auto'?'Auto selected Chat.':'';
  }catch(e){
   if(id!==epoch)return;
   if(e.remaining)remaining=e.remaining;
@@ -183,7 +222,7 @@ $('form').onsubmit=async e=>{
   if(!recovered&&!changed){$('prompt').value=prompt;retry={chatId:c.id,mode:kind,prompt};$('status').textContent=(e?.name==='TimeoutError'?'The request timed out.':e.message||'Generation failed.')+' Retry when ready.';}
  }finally{if(id===epoch){busy=false;render();$('prompt').focus();void refreshAllowance();}}
 };
-window.addEventListener('pagehide',()=>{for(const url of urls)URL.revokeObjectURL(url);});
+window.addEventListener('pagehide',e=>{if(!e.persisted)for(const url of urls)URL.revokeObjectURL(url);});
 
 function syncModelUI(){
  $('model-select').value=modelChoice;
