@@ -7,7 +7,8 @@ const SVG='http://www.w3.org/2000/svg';
 function icon(name){const s=document.createElementNS(SVG,'svg'),u=document.createElementNS(SVG,'use');s.setAttribute('class','lg-icon');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.75');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');u.setAttribute('href','#lg-'+name);s.append(u);return s;}
 function label(el,name,text){el.replaceChildren(icon(name),document.createTextNode(text));}
 
-let user=null,chats=[],active=null,mode='auto',ready=false,busy=false,remaining=null,epoch=0,dbPromise=null,saveQueue=Promise.resolve(),urls=[],limits={text:100,image:7},loaded=false,localCache=[];
+let user=null,chats=[],active=null,mode='auto',ready=false,busy=false,remaining=null,epoch=0,dbPromise=null,saveQueue=Promise.resolve(),urls=[],limits={text:0,image:0},loaded=false,localCache=[];
+let quotaRequest=null,quotaEpoch=0;
 let pro=false,adminPro=false,accessKnown=false,modelChoice='free',billing=null,billingBusy=false,retry=null;
 const liveBackend='https://iliam-payments-live.onrender.com';
 const clock=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
@@ -85,8 +86,29 @@ async function selectCloud(id){
  finally{if(token===epoch){busy=false;render();}}
 }
 async function createCloud(account){const id=crypto.randomUUID(),data=await action(account,'create',id);return {...data.chat,messages:[]};}
+// The server is authoritative: refresh without resetting already consumed usage.
+async function refreshAllowance(){
+ if(!user||busy||document.hidden)return;
+ const account=user,id=epoch;
+ if(quotaRequest&&quotaEpoch===id)return quotaRequest;
+ quotaEpoch=id;
+ const pending=(async()=>{try{
+  const s=await api(account,'/ai-test/status');
+  if(id!==epoch||busy)return;
+  if(!s?.remaining||!s?.limits)return;
+  remaining=s.remaining;limits=s.limits;pro=s.pro===true;adminPro=s.adminPro===true;accessKnown=true;ready=s.configured===true;
+  if(!pro)modelChoice='free';
+  update();
+ }catch(e){console.warn('Allowance refresh unavailable',e);}})();
+ quotaRequest=pending;
+ try{await pending;}finally{if(quotaRequest===pending)quotaRequest=null;}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshAllowance();});
+window.addEventListener('focus',()=>void refreshAllowance());
+window.addEventListener('online',()=>void refreshAllowance());
+setInterval(()=>void refreshAllowance(),60000);
 onAuthStateChanged(auth,async account=>{
- const id=++epoch;user=account;mode='auto';retry=null;pro=false;adminPro=false;accessKnown=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;$('prompt').value='';$('login').hidden=!!account;setMode('auto');render();
+ const id=++epoch;user=account;mode='auto';retry=null;pro=false;adminPro=false;accessKnown=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;limits={text:0,image:0};$('prompt').value='';$('login').hidden=!!account;setMode('auto');render();
  if(!account){$('status').textContent='Sign in to iLiam to start chatting.';return;}
  $('status').textContent='Syncing conversations…';
  let previous=null;try{previous=await load(account.uid);}catch(e){if(id===epoch)$('status').textContent='Could not open the local image cache.';}
@@ -159,7 +181,7 @@ $('form').onsubmit=async e=>{
   try{const quota=await api(account,'/ai-test/status');if(id!==epoch)return;remaining=quota.remaining;limits=quota.limits||limits;pro=quota.pro===true;adminPro=quota.adminPro===true;if(!pro)modelChoice='free';}catch{}
   if(id!==epoch)return;
   if(!recovered&&!changed){$('prompt').value=prompt;retry={chatId:c.id,mode:kind,prompt};$('status').textContent=(e?.name==='TimeoutError'?'The request timed out.':e.message||'Generation failed.')+' Retry when ready.';}
- }finally{if(id===epoch){busy=false;render();$('prompt').focus();}}
+ }finally{if(id===epoch){busy=false;render();$('prompt').focus();void refreshAllowance();}}
 };
 window.addEventListener('pagehide',()=>{for(const url of urls)URL.revokeObjectURL(url);});
 
