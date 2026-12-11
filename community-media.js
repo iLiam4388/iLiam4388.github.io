@@ -1,4 +1,4 @@
-import {doc,getDocFromServer,Bytes} from 'https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js';
+import {doc,getDoc,Bytes} from 'https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js';
 import {openLeonLibrary,isLibraryMedia,downloadLeonMedia} from './leon-library.js?v=6';
 export {isLibraryMedia,configureLeonLibrary} from './leon-library.js?v=6';
 // Explicitly downloaded media, local uploads, and timed vector sketches.
@@ -6,23 +6,23 @@ const MAX=20*1024*1024, IMAGE_MAX=100*1024*1024, IMAGE_TARGET=8*1024*1024, color
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const btn=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
 export const isDeviceMedia=u=>/^local:[a-f0-9-]{36}$/.test(u);
-const SHARED_IMAGE_MAX=768*1024, SHARED_IMAGE_TYPES=['image/jpeg','image/png','image/webp','image/gif','image/avif'];
+const SHARED_IMAGE_TARGET=256*1024, SHARED_IMAGE_MAX=768*1024, SHARED_IMAGE_TYPES=['image/jpeg','image/png','image/webp','image/gif','image/avif'];
 let sharedContext;
 export function configureSharedMedia(options){sharedContext=options;}
 export const isSharedImage=(u,kind='Image')=>kind==='Image'&&typeof u==='string'&&/^shared:[A-Za-z0-9]{20}:[a-f0-9-]{36}$/.test(u);
 async function prepareSharedImage(blob){
  if(!blob?.size)throw Error('The original image is missing from this browser.');
- if(blob.size<=SHARED_IMAGE_MAX&&SHARED_IMAGE_TYPES.includes(blob.type))return blob;
+ if(blob.size<=(blob.type==='image/gif'?SHARED_IMAGE_MAX:SHARED_IMAGE_TARGET)&&SHARED_IMAGE_TYPES.includes(blob.type))return blob;
  if(blob.type==='image/gif')throw Error('This animated GIF is too large to share. Resize it to 768 KiB or use a URL to preserve animation.');
  const u=URL.createObjectURL(blob),n=node('Image');
  try{
   await load(n,u,'Image');
-  const c=document.createElement('canvas');let scale=Math.min(1,2560/Math.max(n.naturalWidth,n.naturalHeight));
+  const c=document.createElement('canvas');let scale=Math.min(1,1600/Math.max(n.naturalWidth,n.naturalHeight));
   for(let i=0;i<10;i++){
    c.width=Math.max(1,Math.round(n.naturalWidth*scale));c.height=Math.max(1,Math.round(n.naturalHeight*scale));
    c.getContext('2d').drawImage(n,0,0,c.width,c.height);
    const out=await new Promise(resolve=>c.toBlob(resolve,'image/webp',Math.max(.62,.9-i*.035)));
-   if(out?.size&&out.size<=SHARED_IMAGE_MAX&&SHARED_IMAGE_TYPES.includes(out.type))return out;
+   if(out?.size&&out.size<=SHARED_IMAGE_TARGET&&SHARED_IMAGE_TYPES.includes(out.type))return out;
    scale*=.78;
   }
   throw Error('Could not compress this image for sharing.');
@@ -38,22 +38,29 @@ export async function stagePostImages(batch,postRef,items){
   const blob=await prepareSharedImage(entry?.blob);
   const id=crypto.randomUUID(),url='shared:'+postRef.id+':'+id;
   batch.set(doc(postRef,'images',id),{mime:blob.type,bytes:Bytes.fromUint8Array(new Uint8Array(await blob.arrayBuffer()))});
+  await put(url,{blob,duration:0}).catch(()=>{});
   result.push({...item,url});
  }
  return result;
 }
+const sharedReads=new Map();
 async function getSharedImage(m){
+ const uid=sharedContext?.getUser()?.uid;if(!uid)throw Error('Sign in to load this shared image.');
+ const key=uid+':'+m.url;
+ if(sharedReads.has(key))return sharedReads.get(key);
+ const task=readSharedImage(m).finally(()=>sharedReads.delete(key));sharedReads.set(key,task);return task;
+}
+async function readSharedImage(m){
  if(!sharedContext?.db||!sharedContext.getUser())throw Error('Sign in to load this shared image.');
  const uid=sharedContext.getUser().uid;
  const cached=await get(m.url).catch(()=>null);
  if(sharedContext.getUser()?.uid!==uid)throw Error('Account changed.');
  if(cached?.blob)return cached;
  const [,postId,id]=m.url.split(':');
- const snap=await getDocFromServer(doc(sharedContext.db,'posts',postId,'images',id)),data=snap.data();
+ let timer;const snap=await Promise.race([getDoc(doc(sharedContext.db,'posts',postId,'images',id)),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Image sync timed out. Tap Preview to retry.')),12000);})]).finally(()=>clearTimeout(timer)),data=snap.data();
  const bytes=data?.bytes?.toUint8Array?.();
  if(!snap.exists()||!bytes?.length||bytes.length>SHARED_IMAGE_MAX||!SHARED_IMAGE_TYPES.includes(data.mime))throw Error('This shared image is unavailable.');
  const blob=new Blob([bytes],{type:data.mime});
- await inspect(blob,'Image');
  if(sharedContext.getUser()?.uid!==uid)throw Error('Account changed.');
  const entry={blob,duration:0};
  await put(m.url,entry).catch(()=>{});
