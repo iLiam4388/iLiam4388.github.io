@@ -2,7 +2,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,collection,doc,getDoc,getDocs,setDoc,addDoc,deleteDoc,updateDoc,onSnapshot,query,where,orderBy,limit,serverTimestamp,writeBatch,getDocsFromServer,increment} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
-import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,installMediaViewer} from "./community-media.js?v=27";
+import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,isMessageImage,packMessageImages,bindMessageImage,installMediaViewer} from "./community-media.js?v=30";
 
 // Messages is separate from Community posts and from the Calls screen.
 // Conversation membership is checked by Firestore Rules on every read/write.
@@ -398,7 +398,7 @@ function mediaParse(raw){
  const withoutLegacy=String(raw||"").replace(/\[iLiam (?:Image|Video)\]\(https?:\/\/[^\s)]+\)/g,"");
  const text=withoutLegacy.replace(/⟦iLiam-media-meta:v1:(\d+):([A-Za-z0-9_-]+)⟧/g,(_,i,data)=>{if(Number(i)<8)meta[Number(i)]=decodeMeta(data);return "";})
   .replace(/⟦iLiam-media:v1:(Image|Video|Sketch):([^⟧]+)⟧/g,(whole,kind,encoded)=>{
-   let url;try{url=decodeURIComponent(encoded);if(kind==='Sketch'?url!=='blank':!isDeviceMedia(url)&&!isLibraryMedia(url,kind)&&!safeMediaUrl(url))return whole;}catch{return whole;}
+   let url;try{url=decodeURIComponent(encoded);if(kind==='Sketch'?url!=='blank':!isDeviceMedia(url)&&!isLibraryMedia(url,kind)&&!isMessageImage(url,kind)&&!safeMediaUrl(url))return whole;}catch{return whole;}
    items.push({kind,url});return "";
   });
  items.forEach((m,i)=>Object.assign(m,meta[i]||{}));return {text:text.trim(),items};
@@ -407,13 +407,13 @@ function mediaPack(text,items){return [text.trim(),...items.flatMap((m,i)=>{cons
 function mediaChips(el,items){
  el.replaceChildren();items.forEach((m,i)=>{
   const chip=document.createElement("span");chip.className="iliam-attachment-chip";
-  chip.append(document.createTextNode(m.kind+" "+(i+1)+(isDeviceMedia(m.url)?" · Device only":"")+" "));
+  chip.append(document.createTextNode(m.kind+" "+(i+1)+(isDeviceMedia(m.url)?(m.kind==="Image"?" · Syncs on send":" · Device only"):"")+" "));
   if(m.kind==="Sketch"){const edit=document.createElement("button");edit.type="button";edit.className="cm-sketch-btn";edit.textContent="Edit sketch";edit.onclick=()=>openSketch(updated=>{const index=items.indexOf(m);if(index>=0){items[index]=updated;mediaChips(el,items);}},m);chip.append(edit);}
   const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Remove "+m.kind);
   remove.onclick=()=>{items.splice(i,1);mediaChips(el,items);};chip.append(remove);el.append(chip);
  });el.hidden=!items.length;
 }
-function mediaRender(node,raw,linkFn){
+function mediaRender(node,raw,linkFn,images){
  const parsed=mediaParse(raw);if(parsed.text)linkFn(node,parsed.text);
  const group=document.createElement('div');group.className='cm-media-group '+(parsed.items.length>1?'cm-multiple':parsed.text.trim().length<=35?'cm-solo':'cm-with-text');if(parsed.items.length)node.append(group);
  for(const m of parsed.items){
@@ -423,7 +423,7 @@ function mediaRender(node,raw,linkFn){
    if(/(^|\.)youtube\.com$/i.test(url.hostname))id=url.searchParams.get('v')||(url.pathname.match(/^\/(?:shorts|embed)\/([^/]+)/)||[])[1]||'';
    if(/^[A-Za-z0-9_-]{11}$/.test(id)){const iframe=document.createElement('iframe');iframe.src='https://www.youtube-nocookie.com/embed/'+id;iframe.title='Shared video';iframe.allowFullscreen=true;iframe.loading='lazy';iframe.className='iliam-media-video';group.append(iframe);continue;}
   }
-  const slot=document.createElement('div');slot.className='cm-attachment';slot.dataset.cmMedia=JSON.stringify(m);group.append(slot);
+  const slot=document.createElement('div');slot.className='cm-attachment';slot.dataset.cmMedia=JSON.stringify(m);bindMessageImage(slot,m,images,auth.currentUser?.uid);group.append(slot);
  }
 }
 
@@ -508,7 +508,7 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
      bubble.append(quote);
     }
     bubble.dataset.messageId=m.id;
-    const content=document.createElement("div");mediaRender(content,m.text||"",renderMessageLinks); // Safe HTTP(S) media and links.
+    const content=document.createElement("div");mediaRender(content,m.text||"",renderMessageLinks,m.images); // Safe HTTP(S) media and links.
     const stamp=document.createElement("span");stamp.className="im-time";stamp.textContent=time(m.createdAt);
     const replyButton=document.createElement('button');replyButton.type='button';replyButton.className='im-reply-action';replyButton.textContent='Reply';replyButton.onclick=()=>chooseReply(m);
     bubble.append(content,stamp,replyButton);
@@ -723,15 +723,15 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
  $("im-create").onclick=createChat;
  $("im-form").onsubmit=async e=>{
   e.preventDefault();if(!user||!current)return;
-  const text=mediaPack($("im-input").value,messageAttachments);if(!text)return;
+  const raw=$("im-input").value,attachments=[...messageAttachments];const text=mediaPack(raw,attachments);if(!text)return;
  if(text.length>24000)return alert("Message exceeds the media and sketch size limit.");
-  if(messageAttachments.some(m=>isDeviceMedia(m.url))&&!confirm("Device-only media will not be visible to other people. Send anyway?"))return;
+  if(messageAttachments.some(m=>m.kind!=="Image"&&isDeviceMedia(m.url))&&!confirm("Device-only media will not be visible to other people. Send anyway?"))return;
   const btn=$("im-send");btn.disabled=true;
   try{
    const reply=replyTarget?{replyTo:replyTarget}:{};
    const uid=user.uid,chatId=current.id;
    const message=doc(collection(db,"chats",chatId,"messages"));
-   const data={uid,text,createdAt:serverTimestamp(),...reply};
+   const packed=await packMessageImages(attachments);if(auth.currentUser?.uid!==uid||current?.id!==chatId)throw Error("Conversation changed. Send again in the correct conversation.");const syncedText=mediaPack(raw,packed.items);if(syncedText.length>24000)throw Error("Message is too long.");const data={uid,text:syncedText,createdAt:serverTimestamp(),...reply,...(packed.images.length?{images:packed.images}:{})};
    const batch=writeBatch(db);
    batch.set(message,data);
    batch.set(doc(db,"liamMessageStats",uid),{count:increment(1),chatId,messageId:message.id},{merge:true});
@@ -740,6 +740,7 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
     if(err.code!=="permission-denied")throw err;
     await setDoc(message,data);
    }
+   if(auth.currentUser?.uid!==uid||current?.id!==chatId)return;
    clearReply();
    $("im-input").value="";messageAttachments.length=0;mediaChips(messageChips,messageAttachments);
   }catch(err){alert("Message not sent: "+err.message);}
