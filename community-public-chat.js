@@ -2,7 +2,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,collection,doc,getDoc,addDoc,deleteDoc,onSnapshot,query,orderBy,limit,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
-import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,installMediaViewer} from "./community-media.js?v=27";
+import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,isMessageImage,packMessageImages,bindMessageImage,installMediaViewer} from "./community-media.js?v=30";
 
 const launcher=document.getElementById("iliam-public-chat-button");
 if(launcher){
@@ -64,7 +64,7 @@ function mediaParse(raw){
  const withoutLegacy=String(raw||"").replace(/\[iLiam (?:Image|Video)\]\(https?:\/\/[^\s)]+\)/g,"");
  const text=withoutLegacy.replace(/⟦iLiam-media-meta:v1:(\d+):([A-Za-z0-9_-]+)⟧/g,(_,i,data)=>{if(Number(i)<8)meta[Number(i)]=decodeMeta(data);return "";})
   .replace(/⟦iLiam-media:v1:(Image|Video|Sketch):([^⟧]+)⟧/g,(whole,kind,encoded)=>{
-   let url;try{url=decodeURIComponent(encoded);if(kind==='Sketch'?url!=='blank':!isDeviceMedia(url)&&!isLibraryMedia(url,kind)&&!safeMediaUrl(url))return whole;}catch{return whole;}
+   let url;try{url=decodeURIComponent(encoded);if(kind==='Sketch'?url!=='blank':!isDeviceMedia(url)&&!isLibraryMedia(url,kind)&&!isMessageImage(url,kind)&&!safeMediaUrl(url))return whole;}catch{return whole;}
    items.push({kind,url});return "";
   });
  items.forEach((m,i)=>Object.assign(m,meta[i]||{}));return {text:text.trim(),items};
@@ -73,13 +73,13 @@ function mediaPack(text,items){return [text.trim(),...items.flatMap((m,i)=>{cons
 function mediaChips(el,items){
  el.replaceChildren();items.forEach((m,i)=>{
   const chip=document.createElement("span");chip.className="iliam-attachment-chip";
-  chip.append(document.createTextNode(m.kind+" "+(i+1)+(isDeviceMedia(m.url)?" · Device only":"")+" "));
+  chip.append(document.createTextNode(m.kind+" "+(i+1)+(isDeviceMedia(m.url)?(m.kind==="Image"?" · Syncs on send":" · Device only"):"")+" "));
   if(m.kind==="Sketch"){const edit=document.createElement("button");edit.type="button";edit.className="cm-sketch-btn";edit.textContent="Edit sketch";edit.onclick=()=>openSketch(updated=>{const index=items.indexOf(m);if(index>=0){items[index]=updated;mediaChips(el,items);}},m);chip.append(edit);}
   const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Remove "+m.kind);
   remove.onclick=()=>{items.splice(i,1);mediaChips(el,items);};chip.append(remove);el.append(chip);
  });el.hidden=!items.length;
 }
-function mediaRender(node,raw,linkFn){
+function mediaRender(node,raw,linkFn,images){
  const parsed=mediaParse(raw);if(parsed.text)linkFn(node,parsed.text);
  const group=document.createElement('div');group.className='cm-media-group '+(parsed.items.length>1?'cm-multiple':parsed.text.trim().length<=35?'cm-solo':'cm-with-text');if(parsed.items.length)node.append(group);
  for(const m of parsed.items){
@@ -89,7 +89,7 @@ function mediaRender(node,raw,linkFn){
    if(/(^|\.)youtube\.com$/i.test(url.hostname))id=url.searchParams.get('v')||(url.pathname.match(/^\/(?:shorts|embed)\/([^/]+)/)||[])[1]||'';
    if(/^[A-Za-z0-9_-]{11}$/.test(id)){const iframe=document.createElement('iframe');iframe.src='https://www.youtube-nocookie.com/embed/'+id;iframe.title='Shared video';iframe.allowFullscreen=true;iframe.loading='lazy';iframe.className='iliam-media-video';group.append(iframe);continue;}
   }
-  const slot=document.createElement('div');slot.className='cm-attachment';slot.dataset.cmMedia=JSON.stringify(m);group.append(slot);
+  const slot=document.createElement('div');slot.className='cm-attachment';slot.dataset.cmMedia=JSON.stringify(m);bindMessageImage(slot,m,images,auth.currentUser?.uid);group.append(slot);
  }
 }
 
@@ -148,7 +148,7 @@ const publicAttachments=[],publicChips=document.createElement("div");publicChips
     quoted.onclick=()=>{if(!replyId)return;const target=area.querySelector('[data-message-id="'+CSS.escape(replyId)+'"]');if(target){target.scrollIntoView({behavior:"smooth",block:"center"});target.classList.add("pc-highlight");setTimeout(()=>target.classList.remove("pc-highlight"),1000);}};
     body.append(quoted);
    }
-   const message=document.createElement("div");message.className="pc-message-text";mediaRender(message,m.text||"",makeLinks);body.append(message);
+   const message=document.createElement("div");message.className="pc-message-text";mediaRender(message,m.text||"",makeLinks,m.images);body.append(message);
    const actions=document.createElement("div");actions.className="pc-message-actions";
    const response=document.createElement("button");response.type="button";response.textContent="Reply";response.onclick=()=>startReply(m);actions.append(response);
    if(user&&(m.uid===user.uid||$("pc-history").dataset.admin==="yes")){
@@ -190,13 +190,13 @@ const publicAttachments=[],publicChips=document.createElement("div");publicChips
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!root.hidden){if(!$("pc-link-overlay").hidden)$("pc-link-overlay").hidden=true;else close();}});
  $("pc-form").onsubmit=async e=>{
   e.preventDefault();if(!user||!profile)return;
-  const text=mediaPack($("pc-text").value,publicAttachments);if(!text)return;
+  const raw=$("pc-text").value,attachments=[...publicAttachments];const text=mediaPack(raw,attachments);if(!text)return;
  if(text.length>24000)return status("Message exceeds the media and sketch size limit.");
-  if(publicAttachments.some(m=>isDeviceMedia(m.url))&&!confirm("Device-only media will not be visible to other people. Send anyway?"))return;
+  if(publicAttachments.some(m=>m.kind!=="Image"&&isDeviceMedia(m.url))&&!confirm("Device-only media will not be visible to other people. Send anyway?"))return;
   if(Date.now()-lastSent<2000)return status("Please wait two seconds between messages.");
   const uid=user.uid,btn=$("pc-send");btn.disabled=true;
   try{
-   await addDoc(collection(db,"publicChatMessages"),{uid,text,createdAt:serverTimestamp(),...(reply?{replyTo:reply}:{})});
+   const replyData=reply?{replyTo:reply}:{};const packed=await packMessageImages(attachments);if(auth.currentUser?.uid!==uid)return;const syncedText=mediaPack(raw,packed.items);if(syncedText.length>24000)throw Error("Message is too long.");await addDoc(collection(db,"publicChatMessages"),{uid,text:syncedText,createdAt:serverTimestamp(),...replyData,...(packed.images.length?{images:packed.images}:{})});
    if(auth.currentUser?.uid!==uid)return;
    lastSent=Date.now();$("pc-text").value="";publicAttachments.length=0;mediaChips(publicChips,publicAttachments);clearReply();status("");
   }catch(error){status("Message not sent: "+error.message);}
