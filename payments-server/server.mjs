@@ -346,7 +346,7 @@ app.post('/ai-test/generate',aiUser,async(req,res)=>{
    if(typeof answer!=='string'||!answer.trim())return res.status(502).json({error:'The model did not finish a visible answer. Try a shorter request.',remaining});
    const clean=answer.trim();
    if (/^(?:this|that|it)\s+is\s+not\s+(?:the|a)\s+test\s+uid[.!\s]*$/i.test(clean) && !/\b(?:uid|test)\b/i.test(prompt)) throw Object.assign(Error('The model returned an unrelated internal message. Please retry.'),{publicMessage:true});
-   const visible=safeChatAnswer(clean)+(choice.finish_reason==='length'?'\n\n[Response reached its length limit.]':'');return await finish(visible,{text:visible,limited:choice.finish_reason==='length'});
+   const visible=safeChatAnswer(clean,mode)+(choice.finish_reason==='length'?'\n\n[Response reached its length limit.]':'');return await finish(visible,{text:visible,limited:choice.finish_reason==='length'});
   }
   const b=decodeGeneratedImage(data?.result?.image);
   // Store the validated turn before using its sequence for R2, avoiding writes to a
