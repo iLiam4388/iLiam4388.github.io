@@ -194,3 +194,16 @@ test('image format discussions and corrections without an image request stay in 
   assert.equal(aiRoute('auto',prompt,'text',history),'text',prompt);
  }
 });
+
+
+test('Auto mode correction resumes a missed image request without changing modes',()=>{
+ const history=[{role:'user',content:'Show me a smiling emoji'},{role:'assistant',content:'😀'},{role:'user',content:'As an image'},{role:'assistant',content:"I'm in chat mode right now, so I can't generate an image directly. Please switch to Create image mode."}];
+ for(const prompt of ['YOU ARE IN AUTO','No, you are in Auto mode','I am already using Auto','Auto is enabled','Try again']){
+  assert.equal(aiRoute('auto',prompt,'text',history),'image',prompt);
+  assert.equal(needsImageContext(prompt,'text',true),true,prompt);
+ }
+ assert.equal(aiRoute('auto','YOU ARE IN AUTO','text',[]),'text');
+ assert.equal(aiRoute('text','YOU ARE IN AUTO','text',history),'text');
+ assert.equal(aiRoute('auto','Explain what an emoji is','text',history),'text');
+ assert.doesNotMatch(safeChatAnswer(history.at(-1).content,'auto'),/switch to Create image/i);
+});
