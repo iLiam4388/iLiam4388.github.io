@@ -156,13 +156,19 @@ async function aiUser(req,res,next){
  }catch{return res.status(401).json({error:'Sign-in could not be verified. Sign in again.'});}
 }
 // All account data is scoped to the verified Firebase UID. Never trust a client-supplied UID.
-const aiDefaults={userText:100,userImage:7,globalText:802,globalImage:51,proText:25,proImage:7};
+// Bump this policy version when changing deployed personal allowances.
+// Usage counters remain untouched; the new allowance applies to existing users immediately.
+const AI_POLICY_VERSION=1;
+const aiDefaults={userText:100,userImage:7,globalText:802,globalImage:51,proText:25,proImage:7,adminText:100,adminImage:7};
 const aiConfig=db.collection('liamAiConfig').doc('limits');
 function aiLimitsFrom(data){
- const out={};for(const [key,def] of Object.entries(aiDefaults)){
-  const value=(key==='globalText'&&data?.[key]===500)||(key==='globalImage'&&data?.[key]===50)?def:data?.[key];out[key]=Number.isSafeInteger(value)&&value>=0&&value<=100000?value:def;
+ const out={},versionChanged=Number.isSafeInteger(data?.policyVersion)&&data.policyVersion!==AI_POLICY_VERSION;
+ for(const [key,def] of Object.entries(aiDefaults)){
+  const legacyGlobal=(key==='globalText'&&data?.[key]===500)||(key==='globalImage'&&data?.[key]===50);
+  const value=legacyGlobal||(versionChanged&&!key.startsWith('global'))?def:data?.[key];
+  out[key]=Number.isSafeInteger(value)&&value>=0&&value<=100000?value:def;
  }
- for(const key of ['proText','proImage','globalText','globalImage'])out[key]=Math.min(out[key],aiDefaults[key]);
+ for(const key of ['proText','proImage','globalText','globalImage','adminText','adminImage'])out[key]=Math.min(out[key],aiDefaults[key]);
  return out;
 }
 function aiRefs(uid,day=aiDay()){const global=db.collection('liamAiDailyUsage').doc(day);return [global,global.collection('users').doc(uid)];}
@@ -175,8 +181,8 @@ async function aiBudget(uid,kind,helper=false){
  const day=aiDay(),[global,user]=aiRefs(uid,day),reservationId=randomUUID();
  return db.runTransaction(async tx=>{
   const [cfg,gs,us,ps,admin]=await Promise.all([tx.get(aiConfig),tx.get(global),tx.get(user),tx.get(db.collection('liamGptProSubscriptions').doc(uid)),tx.get(db.collection('admins').doc(uid))]);
-  const l=aiLimitsFrom(cfg.data()),{pro,adminPro,limits}=liamGptAccess(admin.exists,ps.data(),l);l.userText=limits.text;l.userImage=limits.image;const remaining=aiRemaining(gs.data(),us.data(),l,uid);
-  if(!cfg.exists)tx.create(aiConfig,aiDefaults);else {const patch={};for(const key of ['proText','proImage','globalText','globalImage'])if(cfg.data()[key]!==l[key])patch[key]=l[key];if(Object.keys(patch).length)tx.set(aiConfig,patch,{merge:true});}
+  const policy=aiLimitsFrom(cfg.data()),l={...policy},{pro,adminPro,limits}=liamGptAccess(admin.exists,ps.data(),l);l.userText=limits.text;l.userImage=limits.image;const remaining=aiRemaining(gs.data(),us.data(),l,uid);
+  if(!cfg.exists)tx.create(aiConfig,{...aiDefaults,policyVersion:AI_POLICY_VERSION});else {const patch={};for(const key of Object.keys(aiDefaults))if(cfg.data()[key]!==policy[key])patch[key]=policy[key];if(cfg.data().policyVersion!==AI_POLICY_VERSION)patch.policyVersion=AI_POLICY_VERSION;if(Object.keys(patch).length)tx.set(aiConfig,patch,{merge:true});}
   if(!kind||!remaining[kind])return {remaining,limits,pro,adminPro,accepted:!kind};
   if(helper&&kind==='image'&&(gs.data()?.text||0)>=l.globalText)return {remaining,limits,pro,adminPro,accepted:false,helperBlocked:true};
   // Reserve a temporary image slot, not a credit. Expired slots never count as usage.
