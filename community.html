@@ -235,11 +235,11 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 
 <script type="module">
 import {installAdmin} from './community-admin.js?v=20261210-1';
-import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,configureLeonLibrary,installMediaViewer} from './community-media.js?v=27';
+import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,isSharedImage,configureSharedMedia,stagePostImages,configureLeonLibrary,installMediaViewer} from './community-media.js?v=28';
 import {dotAvatar,styleIdentity,appearanceForProfile} from "./idot-render.js?v=7";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import{getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,deleteUser}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
-import{getFirestore,doc,getDoc,addDoc,setDoc,deleteDoc,updateDoc,collection,query,where,orderBy,limit,onSnapshot,serverTimestamp,runTransaction,getDocs}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
+import{getFirestore,doc,getDoc,addDoc,setDoc,deleteDoc,updateDoc,collection,query,where,orderBy,limit,onSnapshot,serverTimestamp,runTransaction,getDocs,writeBatch}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 
 const firebaseConfig={
  apiKey:"AIzaSyD7QF6z6e2psZzQwkmO7LLkc4twcNrZWEg",
@@ -263,6 +263,7 @@ const usernameLockHint=$("usernameLockHint");
 
 let currentUser=null,currentProfile=null,isAdmin=false,isMiniAdmin=false,stopMiniRole=null,stopPostsListener=null,followedUids=new Set(),authMode="login",accountCreationInProgress=false;
 configureLeonLibrary({db,getUser:()=>currentUser,getAdmin:()=>isAdmin});
+configureSharedMedia({db,getUser:()=>currentUser});
 const postCache=new Map();
 const ACTIVE_POST_LIMIT=50, LEGACY_POST_LIMIT=200;
 let savedPostIds=new Set(),stopSavedPosts=null;
@@ -457,7 +458,7 @@ function mediaParse(raw){
  const items=[],meta=[];
  const withoutLegacy=String(raw||"").replace(/\[iLiam (?:Image|Video)\]\(https?:\/\/[^\s)]+\)/g,"");
  const text=withoutLegacy.replace(/⟦iLiam-media-meta:v1:(\d+):([A-Za-z0-9_-]+)⟧/g,(_,i,data)=>{if(Number(i)<8)meta[Number(i)]=decodeMeta(data);return "";}).replace(/⟦iLiam-media:v1:(Image|Video|Sketch):([^⟧]+)⟧/g,(whole,kind,encoded)=>{
-  let url;try{url=decodeURIComponent(encoded);if(kind==='Sketch'?url!=='blank':!isDeviceMedia(url)&&!isLibraryMedia(url,kind)&&!safeUrl(url))return whole;}catch{return whole;}
+  let url;try{url=decodeURIComponent(encoded);if(kind==='Sketch'?url!=='blank':!isDeviceMedia(url)&&!isLibraryMedia(url,kind)&&!isSharedImage(url,kind)&&!safeUrl(url))return whole;}catch{return whole;}
   items.push({kind,url});return "";
  });
  items.forEach((m,i)=>Object.assign(m,meta[i]||{}));
@@ -466,7 +467,7 @@ function mediaParse(raw){
 function mediaPack(text,items){return [text.trim(),...items.flatMap((m,i)=>{const data=encodeMeta(m);return [mediaEncode(m.kind,m.url),data?"⟦iLiam-media-meta:v1:"+i+":"+data+"⟧":""];})].filter(Boolean).join("\n");}
 function mediaChips(el,items){
  el.replaceChildren();items.forEach((m,i)=>{
-  const chip=document.createElement("span");chip.className="iliam-attachment-chip";chip.append(document.createTextNode(m.kind+" "+(i+1)+(isDeviceMedia(m.url)?" · Device only":"")+" "));
+  const chip=document.createElement("span");chip.className="iliam-attachment-chip";chip.append(document.createTextNode(m.kind+" "+(i+1)+(isDeviceMedia(m.url)?(m.kind==="Image"?" · Syncs on post":" · Device only"):"")+" "));
   if(m.kind==="Sketch"){const sketch=document.createElement("button");sketch.type="button";sketch.className="cm-sketch-btn";sketch.textContent="Edit sketch";sketch.onclick=()=>openSketch(updated=>{const index=items.indexOf(m);if(index>=0){items[index]=updated;mediaChips(el,items);}},m);chip.append(sketch);}
   const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Remove "+m.kind);
   remove.onclick=()=>{items.splice(i,1);mediaChips(el,items);};chip.append(remove);el.append(chip);
@@ -657,6 +658,8 @@ async function deletePostCompletely(postId){
  }
  const votes=await getDocs(collection(db,"posts",postId,"votes"));
  await Promise.all(votes.docs.map(v=>deleteDoc(v.ref)));
+ const images=await getDocs(collection(db,"posts",postId,"images"));
+ await Promise.all(images.docs.map(i=>deleteDoc(i.ref)));
  await deleteDoc(doc(db,"posts",postId));
 }
 
@@ -726,13 +729,19 @@ postButton.addEventListener("click",async()=>{
  if(!text)return alert("Add text, an image, a video, or a sketch.");
  if(postText.value.trim().length>2000)return alert("Post text exceeds 2,000 characters.");
  if(text.length>24000)return alert("The combined media and sketch instructions are too large. Simplify one of the sketches or remove an attachment.");
- if(postAttachments.some(m=>isDeviceMedia(m.url))&&!confirm("Device-only media will not be visible to other users. Continue posting?"))return;
+ if(postAttachments.some(m=>m.kind==="Video"&&isDeviceMedia(m.url))&&!confirm("Device-only videos will not be visible to other users. Continue posting?"))return;
  postButton.disabled=true;postButton.textContent="POSTING…";
  try{
-  await addDoc(collection(db,"posts"),{
-   uid:currentUser.uid,username:currentProfile.username,nickname:currentProfile.nickname,photoURL:currentProfile.photoURL||"",
-   text,upvotes:0,featured:false,createdAt:serverTimestamp()
+  const uid=currentUser.uid,profile=currentProfile,postRef=doc(collection(db,"posts")),batch=writeBatch(db),draftText=postText.value;
+  const synced=await stagePostImages(batch,postRef,[...postAttachments]);
+  if(currentUser?.uid!==uid)throw Error("Account changed while preparing the post.");
+  const syncedText=mediaPack(draftText,synced);
+  if(syncedText.length>24000)throw Error("Combined media instructions are too large.");
+  batch.set(postRef,{
+   uid,username:profile.username,nickname:profile.nickname,photoURL:profile.photoURL||"",
+   text:syncedText,upvotes:0,featured:false,createdAt:serverTimestamp()
   });
+  await batch.commit();
   postText.value="";postAttachments.length=0;mediaChips(postChip,postAttachments);
   imageUrl.value="";videoUrl.value="";
  }catch(error){alert("Could not post: "+error.message)}

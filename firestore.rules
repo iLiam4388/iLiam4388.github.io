@@ -427,6 +427,23 @@ service cloud.firestore {
       allow delete: if isAdmin() || isMiniAdmin()
         || (signedIn() && resource.data.uid == request.auth.uid);
 
+      // Shared image bytes are part of the post, not Firebase Storage.
+      match /images/{imageId} {
+        allow read: if signedIn() && exists(/databases/$(database)/documents/posts/$(postId));
+        allow create: if hasProfile()
+          && imageId.matches('^[a-f0-9-]{36}$')
+          && !exists(/databases/$(database)/documents/posts/$(postId))
+          && getAfter(/databases/$(database)/documents/posts/$(postId)).data.uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['mime','bytes'])
+          && request.resource.data.keys().hasAll(['mime','bytes'])
+          && request.resource.data.mime in ['image/jpeg','image/png','image/webp','image/gif','image/avif']
+          && request.resource.data.bytes is bytes
+          && request.resource.data.bytes.size() > 0
+          && request.resource.data.bytes.size() <= 786432;
+        allow update: if false;
+        allow delete: if ownsPost(postId) || isAdmin() || isMiniAdmin();
+      }
+
       match /votes/{uid} {
         allow read: if signedIn();
         allow create: if isSelf(uid)
