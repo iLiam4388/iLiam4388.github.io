@@ -32,7 +32,7 @@
    const {firebaseConfig}=await import('./firebase-config.js');
    const app=getApps().length?getApp():initializeApp(firebaseConfig);
    const auth=getAuth(app);await auth.authStateReady();mod.configureLeonLibrary({db:getFirestore(app),getUser:()=>auth.currentUser,getAdmin:()=>false});
-   mod.installMediaViewer();return mod;
+   mod.installMediaViewer();return {mod,auth};
   })();
   return modulePromise;
  }
@@ -46,8 +46,15 @@
   grid.replaceChildren();status.textContent='Loading…';
   const panel=document.createElement('section');panel.className='gallery-inline-browser';grid.append(panel);
   try{
-   const mod=await mediaModule();if(rev!==revision)return;
+   const {mod,auth}=await mediaModule();if(rev!==revision)return;
    status.textContent='';
+   // The approved catalog requires an account; don't issue a denied query for guests.
+   if(index===2&&!auth.currentUser){
+    const message=document.createElement('p'),link=document.createElement('a');
+    message.textContent='Sign in to browse Liam Library. ';
+    link.href='community.html';link.textContent='Sign in through Community';
+    message.append(link);panel.append(message);return;
+   }
    dispose=mod.mountGalleryBrowser(kind,panel,index===1?'stock':'library',m=>{
     const preview=document.createElement('div');preview.className='gallery-inline-preview';
     const close=document.createElement('button');close.type='button';close.textContent='×';close.title='Close preview';close.setAttribute('aria-label','Close preview');close.style.cssText='float:right;font-size:24px;line-height:1;padding:6px 10px';close.onclick=()=>preview.remove();
