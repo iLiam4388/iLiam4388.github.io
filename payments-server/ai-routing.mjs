@@ -14,10 +14,29 @@ function imageFollowup(s){return /^(?:another(?: one| version)?|one more|try aga
 
 function visualOffer(s){return /\b(?:would you like|do you want|shall i|should i|want me to|i can|i could|i'll|let me)\b[^.!?\n]{0,120}\b(?:generate|create|draw|make|render|show)\b[^.!?\n]{0,100}\b(?:image|picture|illustration|photo|portrait|artwork)\b/.test(s);}
 
-export function aiRoute(mode,prompt,previousKind='text',history=[]){if(mode==='text'||mode==='image')return mode;const s=normalize(prompt);if(!s||isImageStatusQuestion(s)||textIntent(s))return 'text';if(imageFormatFollowup(s))return previousKind==='image'||(Array.isArray(history)&&history.some(m=>typeof m?.content==='string'&&m.content.trim()))?'image':'text';if(!/^(?:draw|paint|render|sketch) one[.!?]*$/.test(s)&&directImage(s))return 'image';const last=Array.isArray(history)?history.slice(-2):[];const u=normalize(last.find(m=>m.role==='user')?.content),a=normalize(last.find(m=>m.role==='assistant')?.content);return (previousKind==='image'||(directImage(u)&&!textIntent(u))||visualOffer(a))&&imageFollowup(s)?'image':'text';}
+// A mode correction after a declined image request means resume the pending request.
+function modeCorrection(s){return /^(?:(?:but|wait|hey)\s+)?(?:you(?:'re| are| r)|(?:it|this)(?:'s| is)|i(?:'m| am))\s+(?:already\s+)?(?:in\s+|on\s+|using\s+)?auto(?:\s+mode)?[.!?]*$/.test(s)||/^(?:auto(?:\s+mode)?(?:\s+is)?\s+(?:on|enabled|selected|activated)|i\s+(?:selected|chose|enabled)\s+auto(?:\s+mode)?)[.!?]*$/.test(s);}
+function declinedImage(s){return /\b(?:image|picture|photo|illustration|emoji|artwork)\b/.test(s)&&/\b(?:chat mode|create image mode|switch (?:to|modes)|(?:can(?:not|'t)|unable to) (?:generate|create|draw|produce))\b/.test(s);}
+function recentPendingImage(history){
+ const turns=Array.isArray(history)?history.slice(-10):[];
+ const last=normalize(turns[turns.length-1]?.content);
+ if(turns[turns.length-1]?.role!=='assistant'||!declinedImage(last))return false;
+ return turns.some(m=>m?.role==='user'&&(directImage(normalize(m.content))&&!textIntent(normalize(m.content))||imageFormatFollowup(normalize(m.content))))||visualOffer(last)||/\b(?:generate|create|produce|draw)\b/.test(last);
+}
+export function aiRoute(mode,prompt,previousKind='text',history=[]){
+ if(mode==='text'||mode==='image')return mode;
+ const s=normalize(prompt);if(!s||isImageStatusQuestion(s)||textIntent(s))return 'text';
+ const pending=recentPendingImage(history);
+ if(modeCorrection(s))return pending?'image':'text';
+ if(imageFormatFollowup(s))return previousKind==='image'||(Array.isArray(history)&&history.some(m=>typeof m?.content==='string'&&m.content.trim()))?'image':'text';
+ if(!/^(?:draw|paint|render|sketch) one[.!?]*$/.test(s)&&directImage(s))return 'image';
+ const last=Array.isArray(history)?history.slice(-2):[];
+ const u=normalize(last.find(m=>m.role==='user')?.content),a=normalize(last.find(m=>m.role==='assistant')?.content);
+ return (previousKind==='image'||(directImage(u)&&!textIntent(u))||visualOffer(a)||pending)&&imageFollowup(s)?'image':'text';
+}
 
-export function needsImageContext(prompt,previousKind,hasHistory){if(!hasHistory)return false;const s=normalize(prompt);return imageFormatFollowup(s)||imageFollowup(s)||/\b(?:of|with|show|draw|depict|paint|render|make|picture|image|portrait|illustrate|generate|create)\s+(?:the same (?:one|thing|character)|her|him|them|it|that|this|those|these)\b|\b(?:same (?:character|subject|image|picture)|previous (?:image|character|subject)|that (?:character|person|subject)|as before|another version)\b/.test(s)||(previousKind==='image'&&/^(?:change|edit|add|remove|replace)\b/.test(s));}
+export function needsImageContext(prompt,previousKind,hasHistory){if(!hasHistory)return false;const s=normalize(prompt);return modeCorrection(s)||imageFormatFollowup(s)||imageFollowup(s)||/\b(?:of|with|show|draw|depict|paint|render|make|picture|image|portrait|illustrate|generate|create)\s+(?:the same (?:one|thing|character)|her|him|them|it|that|this|those|these)\b|\b(?:same (?:character|subject|image|picture)|previous (?:image|character|subject)|that (?:character|person|subject)|as before|another version)\b/.test(s)||(previousKind==='image'&&/^(?:change|edit|add|remove|replace)\b/.test(s));}
 
 export function unsupportedImageClaim(answer){const s=String(answer||'').replace(/[’‘]/g,"'");return /\[(?:[^\]\n]{0,30}\b)?(?:image|picture|photo|illustration|artwork)\b[^\]\n]{0,100}\b(?:generated|attached|created|uploaded|ready|displayed|inserted|shown)\b[^\]\n]{0,50}\]/i.test(s)||/\b(?:i(?:'ve| have| just)?|we(?:'ve| have)?|liamgpt)\s+(?:(?:successfully|just|now|already)\s+)*(?:generated|created|drawn|made|attached|uploaded|rendered|produced|sent)\b[^.!?\n]{0,100}\b(?:image|picture|photo|illustration|artwork|portrait)\b/i.test(s)||/(?:^|[.!?\n]\s*)(?:here(?:'s| is| are)|behold|below is)\s+(?:your|the|an?|my)\s+(?:(?:new|requested|generated|finished|custom|beautiful|updated)\s+)*(?:image|picture|photo|illustration|artwork|portrait)\b/i.test(s)||/\b(?:your|the|requested)\s+(?:generated\s+)?(?:image|picture|photo|illustration|artwork)\s+(?:has been|is now|is|was)\s+(?:successfully\s+)?(?:generated|created|attached|uploaded|ready|displayed|shown)\b/i.test(s)||/!\[[^\]\n]*\]\([^)\n]*\)/i.test(s);}
 
-export function safeChatAnswer(answer){return unsupportedImageClaim(answer)?'No image was generated by this Chat response. To create an actual image, select Create image mode and send your request.':answer;}
+export function safeChatAnswer(answer,mode='text'){if(mode==='auto'&&declinedImage(normalize(answer)))return 'Auto is enabled, but this request was routed to a text response. No image was generated. Tell me what you want to see or say “try again” to continue your image request.';return unsupportedImageClaim(answer)?(mode==='auto'?'No image was generated by this response. Ask Auto to create the image again.':'No image was generated by this Chat response. To create an actual image, select Create image mode and send your request.'):answer;}
