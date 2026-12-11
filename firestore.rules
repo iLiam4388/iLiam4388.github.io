@@ -903,11 +903,32 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // Message image bytes live in the same document, inheriting its read/delete rules.
+    function validMessageImage(image) {
+      return image is map
+        && image.keys().hasOnly(['id','mime','bytes'])
+        && image.keys().hasAll(['id','mime','bytes'])
+        && image.id is string && image.id.matches('^[a-f0-9-]{36}$')
+        && image.mime in ['image/jpeg','image/png','image/webp','image/gif','image/avif']
+        && image.bytes is bytes && image.bytes.size() > 0 && image.bytes.size() <= 786432;
+    }
+    function validMessageImages(images) {
+      return images is list && images.size() <= 8
+          && (images.size() <= 0 || validMessageImage(images[0]))
+          && (images.size() <= 1 || validMessageImage(images[1]))
+          && (images.size() <= 2 || validMessageImage(images[2]))
+          && (images.size() <= 3 || validMessageImage(images[3]))
+          && (images.size() <= 4 || validMessageImage(images[4]))
+          && (images.size() <= 5 || validMessageImage(images[5]))
+          && (images.size() <= 6 || validMessageImage(images[6]))
+          && (images.size() <= 7 || validMessageImage(images[7]));
+    }
     // One public conversation. All participants must be genuine iLiam users.
     match /publicChatMessages/{messageId} {
       allow read: if hasProfile();
       allow create: if hasProfile()
-        && request.resource.data.keys().hasOnly(['uid','text','createdAt','replyTo'])
+        && request.resource.data.keys().hasOnly(['uid','text','createdAt','replyTo','images'])
+        && (!('images' in request.resource.data) || validMessageImages(request.resource.data.images))
         && request.resource.data.keys().hasAll(['uid','text','createdAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.text is string
@@ -1018,7 +1039,8 @@ service cloud.firestore {
         allow create: if chatMember(chatId)
           && get(/databases/$(database)/documents/chats/$(chatId)).data.get('deleting', false) == false
           && dmAllowed(get(/databases/$(database)/documents/chats/$(chatId)).data.members)
-          && request.resource.data.keys().hasOnly(['uid','text','createdAt','replyTo'])
+          && request.resource.data.keys().hasOnly(['uid','text','createdAt','replyTo','images'])
+        && (!('images' in request.resource.data) || validMessageImages(request.resource.data.images))
           && request.resource.data.keys().hasAll(['uid','text','createdAt'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.text is string
