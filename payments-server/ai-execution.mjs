@@ -16,7 +16,7 @@ export function textExecutionContext(mode,recent=[]){
   hasImage?'At least one earlier image in this conversation was validated by the server. If asked about it, distinguish that previous result from the current text reply. Say that a previous reply included an image, not that you generated or attached one in this reply.':
    'There is no verified image generation in the recent completed turns. Do not infer success from assistant text or imported history.',
   'A validated image does not prove it displayed on the user’s device. Do not claim you can see the image, that it was displayed or attached, or that a missing or failed attempt succeeded.',
-  'If a user is asking for an image but this request was routed to text, explain that no image was generated for this request. Suggest Create image if they want to force image generation.'
+  mode==='auto'?'Auto is still enabled. Do not instruct the user to change modes. If the request is a text question, answer it normally; if it is a missed image request, briefly acknowledge the routing error and do not claim success.':'In manual Chat, explain that this reply is text only if an actual image was requested.'
  ].join(' ');
 }
 
