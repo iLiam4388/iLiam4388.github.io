@@ -5,6 +5,7 @@ on:
       - 'payments-server/**'
       - 'liamgpt.js'
       - 'liamgpt.html'
+      - 'tests/liamgpt-image-cache.test.mjs'
       - '.github/workflows/liamgpt-regression.yml'
   workflow_dispatch:
 permissions:
@@ -24,3 +25,4 @@ jobs:
       - run: |
           node --check payments-server/server.mjs
           node --input-type=module --check < liamgpt.js
+          node --test tests/liamgpt-image-cache.test.mjs
