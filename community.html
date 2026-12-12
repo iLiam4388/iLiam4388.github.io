@@ -239,7 +239,7 @@ import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibrary
 import {dotAvatar,styleIdentity,appearanceForProfile} from "./idot-render.js?v=7";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import{getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,deleteUser}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
-import{getFirestore,doc,getDoc,addDoc,setDoc,deleteDoc,updateDoc,collection,query,where,orderBy,limit,onSnapshot,serverTimestamp,runTransaction,getDocs,writeBatch}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
+import{getFirestore,doc,getDoc,getDocFromServer,addDoc,setDoc,deleteDoc,updateDoc,collection,query,where,orderBy,limit,onSnapshot,serverTimestamp,runTransaction,getDocs,writeBatch}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 
 const firebaseConfig={
  apiKey:"AIzaSyD7QF6z6e2psZzQwkmO7LLkc4twcNrZWEg",
@@ -265,6 +265,59 @@ let currentUser=null,currentProfile=null,isAdmin=false,isMiniAdmin=false,stopMin
 configureLeonLibrary({db,getUser:()=>currentUser,getAdmin:()=>isAdmin});
 configureSharedMedia({db,getUser:()=>currentUser});
 const postCache=new Map();
+
+// Remove cached shared image copies only after a server-confirmed post deletion.
+const POST_IMAGE_SWEEP_INTERVAL=30*60*1000;
+let postImageSweepAt=0,postImageSweepRunning=false,postImageSweepCursor=0,hasServerPostSnapshot=false;
+function postImageCacheTransaction(mode,work){
+ return new Promise((resolve,reject)=>{
+  const request=indexedDB.open("iliam-media-v1",1);
+  request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains("media"))request.result.createObjectStore("media");};
+  request.onerror=()=>reject(request.error);
+  request.onsuccess=()=>{
+   const cache=request.result;
+   try{
+    const tx=cache.transaction("media",mode),q=work(tx.objectStore("media"));
+    tx.oncomplete=()=>{cache.close();resolve(q.result);};
+    tx.onabort=tx.onerror=()=>{cache.close();reject(tx.error||Error("Image cache unavailable"));};
+   }catch(error){cache.close();reject(error);}
+  };
+ });
+}
+function sharedImageKeyRange(prefix){return IDBKeyRange.bound(prefix,prefix+"\uffff");}
+function purgeDeletedPostImageCache(postId){
+ if(!/^[A-Za-z0-9]{20}$/.test(postId))return Promise.resolve();
+ return postImageCacheTransaction("readwrite",store=>store.delete(sharedImageKeyRange("shared:"+postId+":")));
+}
+async function sweepDeletedPostImages(){
+ if(!currentUser||!currentProfile||!hasServerPostSnapshot||!navigator.onLine||document.hidden||postImageSweepRunning||Date.now()-postImageSweepAt<POST_IMAGE_SWEEP_INTERVAL)return;
+ const uid=currentUser.uid;
+ postImageSweepRunning=true;postImageSweepAt=Date.now();
+ try{
+  // Read keys only, not image blobs. Posts in the feed need no extra reads.
+  const keys=await postImageCacheTransaction("readonly",store=>store.getAllKeys(sharedImageKeyRange("shared:")));
+  const candidates=[...new Set(keys.filter(k=>typeof k==="string"&&/^shared:[A-Za-z0-9]{20}:[a-f0-9-]{36}$/.test(k)).map(k=>k.split(":")[1]))].filter(id=>!postCache.has(id)).sort();
+  if(!candidates.length){postImageSweepCursor=0;return;}
+  // Bound extra Firestore reads and rotate through large historical caches.
+  const start=postImageSweepCursor%candidates.length,count=Math.min(32,candidates.length);
+  postImageSweepCursor=(start+count)%candidates.length;
+  for(let i=0;i<count;i++){
+   if(currentUser?.uid!==uid||!navigator.onLine||document.hidden)break;
+   const id=candidates[(start+i)%candidates.length];
+   if(postCache.has(id))continue;
+   try{
+    const snap=await getDocFromServer(doc(db,"posts",id));
+    if(currentUser?.uid!==uid)break;
+    if(!snap.exists())await purgeDeletedPostImageCache(id);
+   }catch(error){/* Offline, permission or cache errors never count as deletion. */}
+  }
+ }catch(error){/* Cache cleanup must not interrupt the community. */}
+ finally{postImageSweepRunning=false;}
+}
+setInterval(()=>void sweepDeletedPostImages(),POST_IMAGE_SWEEP_INTERVAL);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)void sweepDeletedPostImages();});
+window.addEventListener("online",()=>void sweepDeletedPostImages());
+
 const ACTIVE_POST_LIMIT=50, LEGACY_POST_LIMIT=200;
 let savedPostIds=new Set(),stopSavedPosts=null;
 const postingGuidance=document.querySelector(".posting-guidance");
@@ -661,6 +714,7 @@ async function deletePostCompletely(postId){
  const images=await getDocs(collection(db,"posts",postId,"images"));
  await Promise.all(images.docs.map(i=>deleteDoc(i.ref)));
  await deleteDoc(doc(db,"posts",postId));
+ await purgeDeletedPostImageCache(postId).catch(()=>{});
 }
 
 async function clearAllPosts(){
@@ -759,6 +813,7 @@ function listenForPosts(){
   const legacy=chronological.filter(p=>p.legacy);
   active.sort((a,b)=>{const f=Number(Boolean(b.featured))-Number(Boolean(a.featured));if(f)return f;const followed=Number(followedUids.has(b.uid))-Number(followedUids.has(a.uid));if(followed)return followed;return (b.createdAt?.seconds||0)-(a.createdAt?.seconds||0)});
   postCache.clear();chronological.forEach(p=>postCache.set(p.id,p));
+  if(!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites){hasServerPostSnapshot=true;void sweepDeletedPostImages();}
   if(!chronological.length){postsElement.innerHTML='<div class="empty">No posts yet. Be the first!</div>';return}
   postsElement.innerHTML="";
   active.forEach(renderPost);
