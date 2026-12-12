@@ -82,7 +82,8 @@ function hydrate(meta,turns){
 }
 async function migrate(account,known,guard){
  const key='liamgpt-cloud-migrated-v1:'+account.uid;
- try{if(localStorage.getItem(key)==='1')return;}catch{}
+ try{if(localStorage.getItem(key)==='1')return false;}catch{}
+ let changed=false;
  const existing=new Set(known.map(x=>x.id));
  for(const c of localCache){
   if(!guard())return;
@@ -93,33 +94,39 @@ async function migrate(account,known,guard){
    const u=c.messages[i],a=c.messages[i+1];if(u?.role!=='user'||a?.role!=='assistant'||typeof u.text!=='string'||typeof a.text!=='string')break;
    const kind=a.image instanceof Blob||u.text.startsWith('[Image request]')?'image':'text';
    const result=await action(account,'import',c.id,{title:c.title,offset:i/2,turn:{prompt:u.text,answer:a.text,kind}});
-   if(!result.imported){ok=false;break;}if(!guard())return;
+   if(!result.imported){ok=false;break;}changed=true;if(!guard())return;
   }
   if(!ok)continue;
  }
  if(guard())try{localStorage.setItem(key,'1');}catch{}
+ return changed;
 }
 async function reloadList(account){const data=await api(account,'/ai-test/chats');return Array.isArray(data.chats)?data.chats:[];}
-async function loadCloud(account,id){
- const data=await action(account,'get',id);
- const c=hydrate(data.chat,data.turns);
- let token;
- for(let i=0;i<data.turns.length;i++){const t=data.turns[i],m=c.messages[i*2+1];if(t.kind!=='image'||m.image instanceof Blob)continue;
- try{token??=await account.getIdToken();const res=await fetch(backend+'/ai-test/image/'+encodeURIComponent(id)+'/'+t.seq,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});if(res.ok&&res.headers.get('content-type')?.startsWith('image/jpeg'))m.image=await verifiedImage(await res.blob());}catch{}
- }
+async function fetchMissingChatImages(account,c,guard=()=>true){
+ const pending=c.messages.filter(m=>m.kind==='image'&&!(m.image instanceof Blob)&&Number.isSafeInteger(m.seq));
+ if(!pending.length||!guard())return;
+ let token;try{token=await account.getIdToken();}catch{return;}
+ let next=0;
+ await Promise.all(Array.from({length:Math.min(3,pending.length)},async()=>{
+  while(guard()&&next<pending.length){const m=pending[next++];try{const res=await fetch(backend+'/ai-test/image/'+encodeURIComponent(c.id)+'/'+m.seq,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});if(res.ok&&res.headers.get('content-type')?.startsWith('image/jpeg')){const image=await verifiedImage(await res.blob());if(guard())m.image=image;}}catch{}}
+ }));
+}
+async function loadCloud(account,id,withImages=true){
+ const data=await action(account,'get',id),c=hydrate(data.chat,data.turns);
+ if(withImages)await fetchMissingChatImages(account,c);
  return c;
 }
 function install(c){const i=chats.findIndex(x=>x.id===c.id);if(i<0)chats.unshift(c);else chats[i]=c;if(active!==c.id)retry=null;active=c.id;return cacheChat(c);}
 async function selectCloud(id){
  if(!user||busy||!loaded)return;const account=user,token=epoch;busy=true;update();$('status').textContent='Loading conversation…';
- try{const list=await reloadList(account),c=await loadCloud(account,id);if(token!==epoch)return;chats=list;install(c);$('prompt').value='';$('status').textContent='';if(matchMedia('(max-width:650px)').matches)setSidebar(false);}
+ try{const [list,c]=await Promise.all([reloadList(account),loadCloud(account,id)]);if(token!==epoch)return;chats=list;install(c);$('prompt').value='';$('status').textContent='';if(matchMedia('(max-width:650px)').matches)setSidebar(false);}
  catch(e){if(token===epoch)$('status').textContent=e.message;}
  finally{if(token===epoch){busy=false;render();}}
 }
 async function createCloud(account){const id=crypto.randomUUID(),data=await action(account,'create',id);return {...data.chat,messages:[]};}
 // The server is authoritative: refresh without resetting already consumed usage.
 async function refreshAllowance(){
- if(!user||busy||document.hidden)return;
+ if(!user||!loaded||busy||document.hidden)return;
  const account=user,id=epoch;
  if(quotaRequest&&quotaEpoch===id)return quotaRequest;
  quotaEpoch=id;
@@ -142,19 +149,24 @@ onAuthStateChanged(auth,async account=>{
  const id=++epoch;user=account;mode='auto';retry=null;pro=false;adminPro=false;accessKnown=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;limits={text:0,image:0};$('prompt').value='';$('login').hidden=!!account;setMode('auto');render();
  if(!account){$('status').textContent='Sign in to iLiam to start chatting.';return;}
  $('status').textContent='Syncing conversations…';
+ // Start independent requests together. A checkout return must verify before status.
+ const listRequest=reloadList(account).then(value=>({value}),error=>({error}));
+ const statusRequest=(async()=>{await checkProReturn(account,id);if(id!==epoch)return null;return api(account,'/ai-test/status');})().then(value=>({value}),error=>({error}));
  let previous=null;try{previous=await load(account.uid);}catch(e){if(id===epoch)$('status').textContent='Could not open the local image cache.';}
  if(id!==epoch)return;
  if(Array.isArray(previous?.chats))localCache=previous.chats;
  if(!localCache.length){try{const old=JSON.parse(sessionStorage.getItem('liamgpt-lab-chat-v2:'+account.uid)||'[]');if(Array.isArray(old)&&old.length&&old.length%2===0&&old.every((m,i)=>m?.role===(i%2?'assistant':'user')&&typeof m.content==='string')){const key='liamgpt-lab-import-id:'+account.uid;let chatId=sessionStorage.getItem(key);if(!chatId){chatId=crypto.randomUUID();sessionStorage.setItem(key,chatId);}localCache.push({id:chatId,title:'AI Lab conversation',messages:old.map(m=>({role:m.role,text:m.content}))});}}catch{}}
  try{
-  let list=await reloadList(account);if(id!==epoch)return;
-  try{await migrate(account,list,()=>id===epoch);list=await reloadList(account);}catch(e){if(id!==epoch)return;console.warn('Local chat import interrupted; using cloud conversations',e);}
+  const initial=await listRequest;if(id!==epoch)return;if(initial.error)throw initial.error;let list=initial.value;
+  try{if(await migrate(account,list,()=>id===epoch))list=await reloadList(account);}catch(e){if(id!==epoch)return;console.warn('Local chat import interrupted; using cloud conversations',e);}
   if(id!==epoch)return;chats=list;
   const preferred=chats.find(c=>c.id===previous?.active)||chats[0];
-  const c=preferred?await loadCloud(account,preferred.id):await createCloud(account);
+  const c=preferred?await loadCloud(account,preferred.id,false):await createCloud(account);
   if(id!==epoch)return;install(c);loaded=true;render();
-  await checkProReturn(account,id);if(id!==epoch)return;
-  const s=await api(account,'/ai-test/status');if(id!==epoch)return;remaining=s.remaining;limits=s.limits||limits;pro=s.pro===true;adminPro=s.adminPro===true;accessKnown=true;modelChoice=pro?'pro':'free';ready=s.configured;$('status').textContent=ready?'':'AI not configured.';if(new URLSearchParams(location.search).get('upgrade')==='1')showUpgrade();
+  // Restore image files after the conversation is usable; cached images already render.
+  const stillCurrent=()=>id===epoch&&selected()===c;
+  void fetchMissingChatImages(account,c,stillCurrent).then(()=>{if(stillCurrent()){cacheChat(c);if(!busy)render();}}).catch(()=>{});
+  const status=await statusRequest;if(id!==epoch)return;if(status.error)throw status.error;const s=status.value;remaining=s.remaining;limits=s.limits||limits;pro=s.pro===true;adminPro=s.adminPro===true;accessKnown=true;modelChoice=pro?'pro':'free';ready=s.configured;$('status').textContent=ready?'':'AI not configured.';if(new URLSearchParams(location.search).get('upgrade')==='1')showUpgrade();
  }catch(e){if(id===epoch)$('status').textContent=e.message;}
  finally{if(id===epoch)update();}
 });
