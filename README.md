@@ -80,6 +80,8 @@ next **200** are displayed as noninteractive *Legacy Posts* with just the
 username and post text. Anything beyond those 250 posts is hidden from the
 feed and removed by the scheduled retention job.
 
+LiamGPT retains the **20 most recently updated conversations per account**. Creating another conversation or the scheduled retention job removes older conversations and their turns/memory, and evicts cached images from IndexedDB when the account syncs. Private R2 image prefixes are cleaned after a short upload grace period. Configure the optional GitHub Actions secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET` for scheduled R2 cleanup; the authenticated AI backend also retries pending image cleanup when the account opens LiamGPT. Deleted IDs remain as small tombstones to prevent old offline imports from restoring them.
+
 The cleanup code is in `scripts/community-retention.mjs`. It securely:
 - converts posts ranked 51–250 to `legacy: true`, removes images, videos,
   vote counts, featured status, and all nested comments/votes/likes;

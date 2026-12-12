@@ -47,6 +47,8 @@ function persistLocal(){
  return saveQueue;
 }
 function selected(){return chats.find(c=>c.id===active);}
+// Only a successful authoritative list may evict a cached conversation and its images.
+function reconcileLocal(list){const ids=new Set(list.map(c=>c.id));localCache=localCache.filter(c=>ids.has(c.id));if(active&&!ids.has(active))active=null;return persistLocal();}
 function cacheChat(c){const old=localCache.findIndex(x=>x.id===c.id);const clone=structuredClone(c);if(old<0)localCache.push(clone);else localCache[old]=clone;return persistLocal();}
 function history(c){const out=[];if(!Array.isArray(c?.messages))return out;let bytes=0;for(let i=c.messages.length-2;i>=0&&out.length<32;i-=2){const pair=c.messages.slice(i,i+2).map(m=>({role:m.role,content:m.text}));const size=pair.reduce((n,m)=>n+new TextEncoder().encode(m.content).length,0);if(pair.some(m=>m.content.length>16000)||bytes+size>24000)break;out.unshift(...pair);bytes+=size;}return out;}
 function setSidebar(show){document.querySelector('.layout').classList.toggle('collapsed',!show);$('toggle-history').setAttribute('aria-expanded',String(show));}
@@ -119,11 +121,11 @@ async function loadCloud(account,id,withImages=true){
 function install(c){const i=chats.findIndex(x=>x.id===c.id);if(i<0)chats.unshift(c);else chats[i]=c;if(active!==c.id)retry=null;active=c.id;return cacheChat(c);}
 async function selectCloud(id){
  if(!user||busy||!loaded)return;const account=user,token=epoch;busy=true;update();$('status').textContent='Loading conversation…';
- try{const [list,c]=await Promise.all([reloadList(account),loadCloud(account,id)]);if(token!==epoch)return;chats=list;install(c);$('prompt').value='';$('status').textContent='';if(matchMedia('(max-width:650px)').matches)setSidebar(false);}
+ try{const [list,c]=await Promise.all([reloadList(account),loadCloud(account,id)]);if(token!==epoch)return;chats=list;reconcileLocal(list);if(!list.some(x=>x.id===c.id))throw Error('This conversation expired under the 20-chat retention limit. Select a newer conversation.');install(c);$('prompt').value='';$('status').textContent='';if(matchMedia('(max-width:650px)').matches)setSidebar(false);}
  catch(e){if(token===epoch)$('status').textContent=e.message;}
  finally{if(token===epoch){busy=false;render();}}
 }
-async function createCloud(account){const id=crypto.randomUUID(),data=await action(account,'create',id);return {...data.chat,messages:[]};}
+async function createCloud(account){const id=crypto.randomUUID(),data=await action(account,'create',id);if(user?.uid===account.uid&&Array.isArray(data.chats)){chats=data.chats;reconcileLocal(chats);}return {...data.chat,messages:[]};}
 // The server is authoritative: refresh without resetting already consumed usage.
 async function refreshAllowance(){
  if(!user||!loaded||busy||document.hidden)return;
@@ -159,7 +161,7 @@ onAuthStateChanged(auth,async account=>{
  try{
   const initial=await listRequest;if(id!==epoch)return;if(initial.error)throw initial.error;let list=initial.value;
   try{if(await migrate(account,list,()=>id===epoch))list=await reloadList(account);}catch(e){if(id!==epoch)return;console.warn('Local chat import interrupted; using cloud conversations',e);}
-  if(id!==epoch)return;chats=list;
+  if(id!==epoch)return;chats=list;reconcileLocal(list);
   const preferred=chats.find(c=>c.id===previous?.active)||chats[0];
   const c=preferred?await loadCloud(account,preferred.id,false):await createCloud(account);
   if(id!==epoch)return;install(c);loaded=true;render();
@@ -178,7 +180,7 @@ async function changeChat(fn){
 }
 $('new-chat').onclick=()=>void changeChat(async(account,ok)=>{const c=await createCloud(account);if(!ok())return;install(c);$('prompt').value='';if(matchMedia('(max-width:650px)').matches)setSidebar(false);});
 $('rename-chat').onclick=()=>{const c=selected();if(!c||busy)return;const next=prompt('Conversation name',c.title);if(next!==null&&next.trim())void changeChat(async(account,ok)=>{const r=await action(account,'rename',c.id,{title:next.trim().slice(0,80)});if(ok()){Object.assign(c,r.chat);cacheChat(c);}});};
-$('delete-chat').onclick=()=>{const c=selected();if(!c||busy||!confirm('Delete this conversation and its memory from your account?'))return;void changeChat(async(account,ok)=>{await action(account,'delete',c.id);if(!ok())return;localCache=localCache.filter(x=>x.id!==c.id);persistLocal();const list=await reloadList(account);if(!ok())return;const next=list[0]?await loadCloud(account,list[0].id):await createCloud(account);if(ok()){chats=list;install(next);}});};
+$('delete-chat').onclick=()=>{const c=selected();if(!c||busy||!confirm('Delete this conversation and its memory from your account?'))return;void changeChat(async(account,ok)=>{await action(account,'delete',c.id);if(!ok())return;localCache=localCache.filter(x=>x.id!==c.id);persistLocal();const list=await reloadList(account);if(!ok())return;const next=list[0]?await loadCloud(account,list[0].id):await createCloud(account);if(ok()){if(list.length){chats=list;reconcileLocal(list);}install(next);}});};
 $('memory-chat').onclick=()=>{const c=selected();if(!c||busy)return;$('memory-input').value=c.memory||'';$('memory-dialog').showModal();};
 $('memory-cancel').onclick=()=>$('memory-dialog').close();
 $('memory-form').onsubmit=e=>{e.preventDefault();const c=selected(),memory=$('memory-input').value;if(!c||busy)return;$('memory-dialog').close();void changeChat(async(account,ok)=>{const r=await action(account,'memory',c.id,{memory});if(ok()){Object.assign(c,r.chat);cacheChat(c);}});};

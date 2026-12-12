@@ -2,6 +2,7 @@
 // Never put the Firebase service-account key in browser JavaScript or this repository.
 import {initializeApp,cert} from "firebase-admin/app";
 import {getFirestore,FieldValue} from "firebase-admin/firestore";
+import {trimAiChats,cleanupDeletedChats,imagePrefix,deleteR2Prefix} from "../payments-server/ai-retention.mjs";
 import {ACTIVE_POSTS,LEGACY_POSTS,PUBLIC_CHAT_HISTORY,postRetentionState,chatRetentionLimit} from "./community-retention-policy.js";
 
 const raw=process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -89,6 +90,24 @@ async function retainPosts(){
  console.log("Posts: "+archived+" archived, "+removed+" older than 250 deleted, "+obsoleteMediaRemoved+" active posts stripped of obsolete media fields");
 }
 
+async function retainLiamGPT(){
+ const configured=['R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','R2_BUCKET'].every(k=>process.env[k]);
+ let removeImages=null;
+ if(configured){
+  const {S3Client,ListObjectsV2Command,DeleteObjectsCommand}=await import('@aws-sdk/client-s3');
+  const client=new S3Client({region:'auto',endpoint:'https://'+process.env.R2_ACCOUNT_ID+'.r2.cloudflarestorage.com',credentials:{accessKeyId:process.env.R2_ACCESS_KEY_ID,secretAccessKey:process.env.R2_SECRET_ACCESS_KEY}});
+  removeImages=(uid,id)=>deleteR2Prefix(client,process.env.R2_BUCKET,imagePrefix(uid,id),ListObjectsV2Command,DeleteObjectsCommand);
+ }
+ let accounts=0,cleaned=0,pending=0;
+ // listDocuments includes missing parent documents with existing subcollections.
+ for(const account of await db.collection('liamGptAccounts').listDocuments()){
+  const snap=await trimAiChats(db,account.collection('chats'),()=>FieldValue.serverTimestamp());
+  const result=await cleanupDeletedChats(db,snap.docs,removeImages);
+  accounts++;cleaned+=result.cleaned;pending+=result.pending;
+ }
+ console.log('LiamGPT retention: '+accounts+' accounts checked, '+cleaned+' image cleanups completed, '+pending+' pending'+(configured?'':' (R2 secrets not configured; AI service can retry)'));
+}
+
 async function main(){
  await retainPosts();
  await purgeOlderMessages(db.collection("publicChatMessages"),"Public Chat",PUBLIC_CHAT_HISTORY);
@@ -96,6 +115,7 @@ async function main(){
   const keep=chatRetentionLimit(chat.data().kind);
   await purgeOlderMessages(chat.ref.collection("messages"),"Chat "+chat.id,keep);
  }
+ await retainLiamGPT();
  console.log("Community retention finished");
 }
 main().catch(e=>{console.error("Community retention failed",e);process.exitCode=1;});

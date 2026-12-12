@@ -11,6 +11,7 @@ import {autoInstructions,parseAutoReply} from './ai-auto.mjs';
 import {decodeGeneratedImage,activeImageReservations} from './ai-image-core.mjs';
 import {textExecutionContext} from './ai-execution.mjs';
 import {randomUUID} from 'node:crypto';
+import {rankedChats,trimAiChats,cleanupDeletedChats,deletionMarker,imagePrefix,deleteR2Prefix} from './ai-retention.mjs';
 import {liamGptAccess,selectProModel,PRO_MODEL} from './ai-pro-core.mjs';
 const key=process.env.STRIPE_API_KEY, signing=process.env.STRIPE_WEBHOOK_SECRET;
 const testers=new Set((process.env.TESTER_UIDS||'').split(',').map(x=>x.trim()).filter(Boolean));
@@ -224,7 +225,18 @@ function aiMeta(s){const d=s.data()||{};return {id:s.id,title:aiTitle(d.title),m
 const aiTurnId=i=>String(i).padStart(10,'0');
 const r2Ready=()=>['R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','R2_BUCKET'].every(k=>process.env[k]);
 const r2=()=>new S3Client({region:'auto',endpoint:'https://'+process.env.R2_ACCOUNT_ID+'.r2.cloudflarestorage.com',credentials:{accessKeyId:process.env.R2_ACCESS_KEY_ID,secretAccessKey:process.env.R2_SECRET_ACCESS_KEY}});
-const imagePrefix=(uid,id)=>'liamgpt/'+encodeURIComponent(uid)+'/'+id+'/';
+const pendingRetention=new Map();
+function cleanAiRetention(uid,snap){
+ if(pendingRetention.has(uid)||!snap.docs.some(s=>s.data().deleted&&s.data().cleanupPending===true))return;
+ const task=cleanupDeletedChats(db,snap.docs,r2Ready()?(owner,id)=>deleteR2Prefix(r2(),process.env.R2_BUCKET,imagePrefix(owner,id),ListObjectsV2Command,DeleteObjectsCommand):null);
+ pendingRetention.set(uid,task);
+ void task.catch(e=>console.warn('AI retention cleanup failed',e?.name||'Error')).finally(()=>pendingRetention.delete(uid));
+}
+async function retainedAiChats(uid){
+ const snap=await trimAiChats(db,aiChats(uid),()=>FieldValue.serverTimestamp());
+ cleanAiRetention(uid,snap);
+ return rankedChats(snap.docs).map(aiMeta);
+}
 const imageKey=(uid,id,seq)=>imagePrefix(uid,id)+aiTurnId(seq)+'.jpg';
 app.get('/ai-test/image/:id/:seq',aiUser,async(req,res)=>{
  const {id,seq}=req.params,n=Number(seq);
@@ -270,7 +282,7 @@ async function aiContext(ref){
  return {history,recentExecution,memory:typeof d.memory==='string'?d.memory.slice(0,4000):'',count:d.count||0,previousKind:last?.kind==='image'?'image':'text',previousImagePrompt:last?.kind==='image'?(last.imagePrompt||last.prompt||''):''};
 }
 app.get('/ai-test/chats',aiUser,async(req,res)=>{
- try{const s=await aiChats(req.uid).get();res.json({chats:s.docs.filter(x=>!x.data().deleted).map(aiMeta).sort((a,b)=>b.updatedAt-a.updatedAt)});}
+ try{res.json({chats:await retainedAiChats(req.uid)});}
  catch{return res.status(503).json({error:'Unable to load conversations.'});}
 });
 app.post('/ai-test/chat-action',aiUser,async(req,res)=>{
@@ -280,7 +292,9 @@ app.post('/ai-test/chat-action',aiUser,async(req,res)=>{
  try{
   if(action==='create'){
    await db.runTransaction(async tx=>{const s=await tx.get(ref);if(!s.exists)tx.create(ref,{title:aiTitle(req.body.title),memory:'',count:0,updatedAt:FieldValue.serverTimestamp()});else if(s.data().deleted)throw Error('Conversation deleted');});
-   return res.json({chat:aiMeta(await ref.get())});
+   const chats=await retainedAiChats(req.uid),chat=chats.find(c=>c.id===id);
+   if(!chat)return res.status(409).json({error:'Conversation expired. Start another conversation.'});
+   return res.json({chat,chats});
   }
   if(action==='import'){
    const offset=req.body.offset,turn=req.body.turn===null?null:aiTurn(req.body.turn);
@@ -302,9 +316,9 @@ app.post('/ai-test/chat-action',aiUser,async(req,res)=>{
    return res.json({chat:aiMeta(s),turns:all.docs.map(x=>{const t=x.data();return t.kind==='image'?t:{...t,answer:safeChatAnswer(t.answer)};})});
   }
   if(action==='delete'){
-   await db.runTransaction(async tx=>{const current=await tx.get(ref);if(current.exists)tx.set(ref,{deleted:true,count:0,updatedAt:FieldValue.serverTimestamp()});});
-   if(r2Ready()){const client=r2();let page;do{const result=await client.send(new ListObjectsV2Command({Bucket:process.env.R2_BUCKET,Prefix:imagePrefix(req.uid,id),ContinuationToken:page}));if(result.Contents?.length)await client.send(new DeleteObjectsCommand({Bucket:process.env.R2_BUCKET,Delete:{Objects:result.Contents.map(x=>({Key:x.Key}))}}));page=result.NextContinuationToken;}while(page);}
+   await db.runTransaction(async tx=>{const current=await tx.get(ref);if(current.exists&&!current.data().deleted)tx.set(ref,deletionMarker(FieldValue.serverTimestamp()));});
    await db.recursiveDelete(ref.collection('turns'));
+   // Tombstone prevents stale local imports. R2 cleanup retries after the upload grace period.
    return res.json({ok:true});
   }
   if(action==='memory'&&(typeof req.body.memory!=='string'||req.body.memory.length>4000))return res.status(400).json({error:'Memory must be at most 4000 characters.'});
