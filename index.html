@@ -194,6 +194,70 @@ body{
 #iliam-login-overlay .login-submit{width:auto;margin-top:14px;padding:13px 26px;border:0;border-radius:15px;background:linear-gradient(#66ff99,#00aa44);color:#fff;box-shadow:0 0 15px lime,0 0 25px cyan}
 #iliam-login-overlay .login-hint,#iliam-login-overlay .login-error{font-size:13px;opacity:.9;line-height:1.45;color:#fff;min-height:0}
 @media(max-width:650px){#iliam-login-overlay .login-tab{font-size:13px}}
+
+/* iLiam homepage button motion */
+.nav a,
+.review-btn,
+#iliam-reviews button,
+#iliam-account button,
+#iliam-login-overlay button{
+  transition:translate .20s cubic-bezier(.2,.75,.25,1),
+             scale .20s cubic-bezier(.2,.75,.25,1),
+             box-shadow .20s ease, filter .20s ease,
+             background-color .20s ease;
+  transform-origin:center;
+}
+
+@media (hover:hover) and (pointer:fine){
+  .nav a:hover{
+    translate:0 -4px;
+    scale:1.045;
+    filter:brightness(1.12);
+    box-shadow:0 5px 22px cyan,0 0 32px #00ffff66;
+  }
+
+  .review-btn:hover:not(:disabled),
+  #iliam-reviews button:hover:not(:disabled),
+  #iliam-account button:hover:not(:disabled),
+  #iliam-login-overlay button:hover:not(:disabled){
+    translate:0 -2px;
+    scale:1.025;
+    filter:brightness(1.09);
+  }
+}
+
+.nav a:active,
+.review-btn:active:not(:disabled),
+#iliam-reviews button:active:not(:disabled),
+#iliam-account button:active:not(:disabled),
+#iliam-login-overlay button:active:not(:disabled){
+  translate:0 1px;
+  scale:.94;
+  filter:brightness(.93);
+  transition-duration:.08s;
+}
+
+.nav a:focus-visible,
+.review-btn:focus-visible,
+#iliam-reviews button:focus-visible,
+#iliam-account button:focus-visible,
+#iliam-login-overlay button:focus-visible{
+  outline:3px solid #00ffff;
+  outline-offset:4px;
+}
+
+@media (prefers-reduced-motion:reduce){
+  .nav a,
+  .review-btn,
+  #iliam-reviews button,
+  #iliam-account button,
+  #iliam-login-overlay button{
+    transition:none;
+    translate:none !important;
+    scale:none !important;
+  }
+}
+
 </style>
 </head>
 
