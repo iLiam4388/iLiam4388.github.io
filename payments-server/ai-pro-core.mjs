@@ -31,8 +31,8 @@ export function subscriptionSnapshot(s,priceId,now=Date.now()){
 }
 
 // Deployed personal limits apply to every account, including legacy configurations.
-export const AI_POLICY_VERSION=2;
-export const aiDefaults=Object.freeze({userText:100,userImage:10,globalText:802,globalImage:51,proText:25,proImage:7,adminText:100,adminImage:7});
+export const AI_POLICY_VERSION=3;
+export const aiDefaults=Object.freeze({userText:10,userImage:3,globalText:802,globalImage:51,proText:25,proImage:7,adminText:100,adminImage:7});
 export function aiLimitsFrom(data){
  const out={...aiDefaults};
  // Shared capacity can be lowered by server configuration, but personal
