@@ -29,3 +29,18 @@ export function subscriptionSnapshot(s,priceId,now=Date.now()){
  const paid=typeof invoice==='object'&&invoice!==null&&invoice.status==='paid'&&invoice.currency==='usd'&&invoice.amount_paid>=PRO_COST;
  return {valid:!!valid,active:!!(valid&&s.status==='active'&&paid&&periodEnd>now),periodEnd:Number.isFinite(periodEnd)?periodEnd:0};
 }
+
+// Deployed personal limits apply to every account, including legacy configurations.
+export const AI_POLICY_VERSION=2;
+export const aiDefaults=Object.freeze({userText:100,userImage:10,globalText:802,globalImage:51,proText:25,proImage:7,adminText:100,adminImage:7});
+export function aiLimitsFrom(data){
+ const out={...aiDefaults};
+ // Shared capacity can be lowered by server configuration, but personal
+ // allowances are fixed by the deployed policy and never reset usage counters.
+ for(const key of ['globalText','globalImage']){
+  const value=data?.[key],def=aiDefaults[key];
+  const legacy=(key==='globalText'&&value===500)||(key==='globalImage'&&value===50);
+  out[key]=!legacy&&Number.isSafeInteger(value)&&value>=0?Math.min(value,def):def;
+ }
+ return out;
+}
