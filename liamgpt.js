@@ -1,14 +1,15 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js';
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js';
+import {getFirestore,doc,onSnapshot} from 'https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js';
 import {firebaseConfig} from './firebase-config.js';
-const auth=getAuth(initializeApp(firebaseConfig)),backend='https://iliam-payments.onrender.com';
+const app=initializeApp(firebaseConfig),auth=getAuth(app),roleDb=getFirestore(app),backend='https://iliam-payments.onrender.com';
 const $=id=>document.getElementById(id);
 const SVG='http://www.w3.org/2000/svg';
 function icon(name){const s=document.createElementNS(SVG,'svg'),u=document.createElementNS(SVG,'use');s.setAttribute('class','lg-icon');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.75');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');u.setAttribute('href','#lg-'+name);s.append(u);return s;}
 function label(el,name,text){el.replaceChildren(icon(name),document.createTextNode(text));}
 
 let user=null,chats=[],active=null,mode='auto',ready=false,busy=false,remaining=null,epoch=0,dbPromise=null,saveQueue=Promise.resolve(),urls=[],limits={text:0,image:0},loaded=false,localCache=[];
-let quotaRequest=null,quotaEpoch=0;
+let quotaRequest=null,quotaEpoch=0,stopRoleWatch=null;
 let pro=false,adminPro=false,accessKnown=false,modelChoice='free',billing=null,billingBusy=false,retry=null;
 const liveBackend='https://iliam-payments-live.onrender.com';
 const clock=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
@@ -133,6 +134,9 @@ async function refreshAllowance(){
  if(quotaRequest&&quotaEpoch===id)return quotaRequest;
  quotaEpoch=id;
  const pending=(async()=>{try{
+  // Retry an unfinished Stripe checkout verification before reading new quotas.
+  await checkProReturn(account,id);
+  if(id!==epoch||busy)return;
   const s=await api(account,'/ai-test/status');
   if(id!==epoch||busy)return;
   if(!s?.remaining||!s?.limits)return;
@@ -143,12 +147,25 @@ async function refreshAllowance(){
  quotaRequest=pending;
  try{await pending;}finally{if(quotaRequest===pending)quotaRequest=null;}
 }
+// Role changes are hints to refresh, never authority to grant access.
+// Only the authenticated backend decides entitlements and remaining credits.
+function watchAdminRole(account,id){
+ let previous;
+ stopRoleWatch=onSnapshot(doc(roleDb,'admins',account.uid),{includeMetadataChanges:true},snapshot=>{
+  if(id!==epoch||snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)return;
+  const present=snapshot.exists(),changed=previous===undefined?present!==adminPro:present!==previous;
+  previous=present;
+  if(!changed)return;
+  // A role change during a pending read must get a fresh read afterwards.
+  void (async()=>{if(quotaRequest&&quotaEpoch===id)await quotaRequest;if(id===epoch)await refreshAllowance();})();
+ },error=>console.warn('Role watch unavailable; using periodic allowance refresh',error));
+}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshAllowance();});
 window.addEventListener('focus',()=>void refreshAllowance());
 window.addEventListener('online',()=>void refreshAllowance());
 setInterval(()=>void refreshAllowance(),60000);
 onAuthStateChanged(auth,async account=>{
- const id=++epoch;user=account;mode='auto';retry=null;pro=false;adminPro=false;accessKnown=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;limits={text:0,image:0};$('prompt').value='';$('login').hidden=!!account;setMode('auto');render();
+ const id=++epoch;if(stopRoleWatch){stopRoleWatch();stopRoleWatch=null;}user=account;mode='auto';retry=null;pro=false;adminPro=false;accessKnown=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;limits={text:0,image:0};$('prompt').value='';$('login').hidden=!!account;setMode('auto');render();
  if(!account){$('status').textContent='Sign in to iLiam to start chatting.';return;}
  $('status').textContent='Syncing conversations…';
  // Start independent requests together. A checkout return must verify before status.
@@ -170,13 +187,13 @@ onAuthStateChanged(auth,async account=>{
   void fetchMissingChatImages(account,c,stillCurrent).then(()=>{if(stillCurrent()){cacheChat(c);if(!busy)render();}}).catch(()=>{});
   const status=await statusRequest;if(id!==epoch)return;if(status.error)throw status.error;const s=status.value;remaining=s.remaining;limits=s.limits||limits;pro=s.pro===true;adminPro=s.adminPro===true;accessKnown=true;modelChoice=pro?'pro':'free';ready=s.configured;$('status').textContent=ready?'':'AI not configured.';if(new URLSearchParams(location.search).get('upgrade')==='1')showUpgrade();
  }catch(e){if(id===epoch)$('status').textContent=e.message;}
- finally{if(id===epoch)update();}
+ finally{if(id===epoch){update();if(loaded)watchAdminRole(account,id);}}
 });
 async function changeChat(fn){
  if(!user||!loaded||busy)return;const account=user,id=epoch;busy=true;update();
  try{await fn(account,()=>id===epoch);if(id===epoch)$('status').textContent='';}
  catch(e){if(id===epoch)$('status').textContent=e.message;}
- finally{if(id===epoch){busy=false;render();}}
+ finally{if(id===epoch){busy=false;render();void refreshAllowance();}}
 }
 $('new-chat').onclick=()=>void changeChat(async(account,ok)=>{const c=await createCloud(account);if(!ok())return;install(c);$('prompt').value='';if(matchMedia('(max-width:650px)').matches)setSidebar(false);});
 $('rename-chat').onclick=()=>{const c=selected();if(!c||busy)return;const next=prompt('Conversation name',c.title);if(next!==null&&next.trim())void changeChat(async(account,ok)=>{const r=await action(account,'rename',c.id,{title:next.trim().slice(0,80)});if(ok()){Object.assign(c,r.chat);cacheChat(c);}});};
