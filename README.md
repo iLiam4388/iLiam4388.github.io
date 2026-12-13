@@ -78,11 +78,11 @@ The standalone Rider regression test scripts have been removed from the active t
 Community displays the **50 newest posts** with their normal interactions. The
 next **200** are displayed as noninteractive *Legacy Posts* with just the
 username and post text. Anything beyond those 250 posts is hidden from the
-feed and removed by the scheduled retention job.
+feed and removed by automatic retention.
 
 LiamGPT retains the **20 most recently updated conversations per account**. Creating another conversation or the scheduled retention job removes older conversations and their turns/memory, and evicts cached images from IndexedDB when the account syncs. Private R2 image prefixes are cleaned after a short upload grace period. Configure the optional GitHub Actions secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET` for scheduled R2 cleanup; the authenticated AI backend also retries pending image cleanup when the account opens LiamGPT. Deleted IDs remain as small tombstones to prevent old offline imports from restoring them.
 
-The cleanup code is in `scripts/community-retention.mjs`. It securely:
+The shared retention engine is in `payments-server/community-retention-core.mjs`. After a successful post or message write the browser sends a best-effort authenticated hint to the existing Render backend, which verifies ownership/membership and cleans only that collection. Concurrent hints are coalesced; message queries project timestamps rather than image payloads, and BulkWriter handles deletions. GitHub Actions remains a fallback for offline/old clients and failed cleanup. The cleanup securely:
 - converts posts ranked 51–250 to `legacy: true`, removes images, videos,
   vote counts, featured status, and all nested comments/votes/likes;
 - deletes posts older than rank 250, including their nested data;
@@ -98,10 +98,8 @@ The cleanup code is in `scripts/community-retention.mjs`. It securely:
    account key as the secret value. **Never commit the key** or paste it
    into HTML, chat, or public issue comments.
 3. Go to **Actions → iLiam Community retention → Run workflow** once
-   to process existing older content. GitHub Actions then runs it every five minutes.
+   to process existing older content. GitHub Actions then runs it every 30 minutes during rollout.
    The scheduling time is approximate; cleanup is not instantaneous.
 
-Without this secret, the page still shows legacy cards and limits the loaded
-feed to 250, but older Firebase documents, reactions, and messages are **not
-yet physically deleted**. Retention removes data permanently; export anything
+Without this secret, the periodic safety sweep cannot run; the authenticated Render backend can still process successful write hints. Retention removes data permanently; export anything
 you need before enabling it.
