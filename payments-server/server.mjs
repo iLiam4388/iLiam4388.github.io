@@ -12,7 +12,7 @@ import {decodeGeneratedImage,activeImageReservations} from './ai-image-core.mjs'
 import {textExecutionContext} from './ai-execution.mjs';
 import {randomUUID} from 'node:crypto';
 import {rankedChats,trimAiChats,cleanupDeletedChats,deletionMarker,imagePrefix,deleteR2Prefix} from './ai-retention.mjs';
-import {liamGptAccess,selectProModel,PRO_MODEL} from './ai-pro-core.mjs';
+import {liamGptAccess,selectProModel,PRO_MODEL,AI_POLICY_VERSION,aiDefaults,aiLimitsFrom} from './ai-pro-core.mjs';
 const key=process.env.STRIPE_API_KEY, signing=process.env.STRIPE_WEBHOOK_SECRET;
 const testers=new Set((process.env.TESTER_UIDS||'').split(',').map(x=>x.trim()).filter(Boolean));
 if(!/^(sk|rk)_test_/.test(key||'')||!signing?.startsWith('whsec_')||!testers.size)throw Error('Sandbox test key, webhook secret and tester allowlist are required.');
@@ -154,21 +154,8 @@ async function aiUser(req,res,next){
  }catch{return res.status(401).json({error:'Sign-in could not be verified. Sign in again.'});}
 }
 // All account data is scoped to the verified Firebase UID. Never trust a client-supplied UID.
-// Bump this policy version when changing deployed personal allowances.
-// Usage counters remain untouched; the new allowance applies to existing users immediately.
-const AI_POLICY_VERSION=1;
-const aiDefaults={userText:100,userImage:7,globalText:802,globalImage:51,proText:25,proImage:7,adminText:100,adminImage:7};
+// Personal allowances are defined in ai-pro-core; usage counters are preserved.
 const aiConfig=db.collection('liamAiConfig').doc('limits');
-function aiLimitsFrom(data){
- const out={},versionChanged=Number.isSafeInteger(data?.policyVersion)&&data.policyVersion!==AI_POLICY_VERSION;
- for(const [key,def] of Object.entries(aiDefaults)){
-  const legacyGlobal=(key==='globalText'&&data?.[key]===500)||(key==='globalImage'&&data?.[key]===50);
-  const value=legacyGlobal||(versionChanged&&!key.startsWith('global'))?def:data?.[key];
-  out[key]=Number.isSafeInteger(value)&&value>=0&&value<=100000?value:def;
- }
- for(const key of ['proText','proImage','globalText','globalImage','adminText','adminImage'])out[key]=Math.min(out[key],aiDefaults[key]);
- return out;
-}
 function aiRefs(uid,day=aiDay()){const global=db.collection('liamAiDailyUsage').doc(day);return [global,global.collection('users').doc(uid)];}
 function aiRemaining(g,u,l,uid){
  const count=(obj,k)=>Number.isSafeInteger(obj?.[k])&&obj[k]>=0?obj[k]:0;
