@@ -234,6 +234,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 </div>
 
 <script type="module">
+import {notifyRetention} from './community-retention-client.js?v=1';
 import {installAdmin} from './community-admin.js?v=20261210-1';
 import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,isSharedImage,configureSharedMedia,stagePostImages,configureLeonLibrary,installMediaViewer} from './community-media.js?v=30';
 import {dotAvatar,styleIdentity,appearanceForProfile} from "./idot-render.js?v=7";
@@ -796,6 +797,7 @@ postButton.addEventListener("click",async()=>{
    text:syncedText,upvotes:0,featured:false,createdAt:serverTimestamp()
   });
   await batch.commit();
+  if(currentUser?.uid===uid)void notifyRetention(currentUser,"posts",postRef.id);
   postText.value="";postAttachments.length=0;mediaChips(postChip,postAttachments);
   imageUrl.value="";videoUrl.value="";
  }catch(error){alert("Could not post: "+error.message)}
@@ -1147,8 +1149,8 @@ async function renderSavedPosts(){
 <script type="module" src="site-notifications.js?v=21"></script>
 <script type="module" src="community-calls.js?v=12"></script>
 <script type="module" src="community-group-calls.js?v=12"></script>
-<script type="module" src="community-messages.js?v=30"></script>
-<script type="module" src="community-public-chat.js?v=30"></script>
+<script type="module" src="community-messages.js?v=31"></script>
+<script type="module" src="community-public-chat.js?v=31"></script>
 <script defer src="ui-svg-icons.js?v=20261127"></script>
 <script defer src="copyright-year.js?v=20261213-1"></script>
 </body>
