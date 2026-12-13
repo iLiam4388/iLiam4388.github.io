@@ -27,7 +27,7 @@ test('Mini Admin and client-like flags do not grant Pro; existing paid Pro remai
  const cfg=aiLimitsFrom();
  for(const flag of [false,undefined,{miniAdmin:true},{adminPro:true},'true']) {
   const noAccess=liamGptAccess(flag,undefined,cfg,now);
-  assert.deepEqual(noAccess,{adminPro:false,pro:false,limits:{text:100,image:10}});
+  assert.deepEqual(noAccess,{adminPro:false,pro:false,limits:{text:10,image:3}});
   assert.equal(selectProModel('pro',noAccess.pro),PRO_FREE_MODEL);
  }
  const paid={active:true,livemode:true,subscriptionId:'sub_x',periodEnd:now+1};
@@ -36,12 +36,12 @@ test('Mini Admin and client-like flags do not grant Pro; existing paid Pro remai
 });
 
 test('all deployed personal limits are exact, including stale and unversioned configurations',()=>{
- assert.equal(AI_POLICY_VERSION,2);
- for(const data of [undefined,{}, {policyVersion:1,userText:10,userImage:7}, {policyVersion:2,userText:1000,userImage:99,proText:0,adminImage:50}, {userText:0,userImage:3}]){
+ assert.equal(AI_POLICY_VERSION,3);
+ for(const data of [undefined,{}, {policyVersion:1,userText:10,userImage:7}, {policyVersion:2,userText:100,userImage:10}, {policyVersion:3,userText:1000,userImage:99,proText:0,adminImage:50}, {userText:0,userImage:3}]){
   const cfg=aiLimitsFrom(data);
   assert.deepEqual(cfg,{...aiDefaults});
   const free=liamGptAccess(false,null,cfg,now);
-  assert.deepEqual(free,{adminPro:false,pro:false,limits:{text:100,image:10}});
+  assert.deepEqual(free,{adminPro:false,pro:false,limits:{text:10,image:3}});
   const paid={active:true,livemode:true,subscriptionId:'sub_x',periodEnd:now+1};
   assert.deepEqual(liamGptAccess(false,paid,cfg,now),{adminPro:false,pro:true,limits:{text:25,image:7}});
   assert.deepEqual(liamGptAccess(true,paid,cfg,now),{adminPro:true,pro:true,limits:{text:100,image:7}});
