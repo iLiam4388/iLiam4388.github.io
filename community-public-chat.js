@@ -1,3 +1,4 @@
+import {notifyRetention} from './community-retention-client.js?v=1';
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,collection,doc,getDoc,addDoc,deleteDoc,onSnapshot,query,orderBy,limit,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
@@ -196,7 +197,8 @@ const publicAttachments=[],publicChips=document.createElement("div");publicChips
   if(Date.now()-lastSent<2000)return status("Please wait two seconds between messages.");
   const uid=user.uid,btn=$("pc-send");btn.disabled=true;
   try{
-   const replyData=reply?{replyTo:reply}:{};const packed=await packMessageImages(attachments);if(auth.currentUser?.uid!==uid)return;const syncedText=mediaPack(raw,packed.items);if(syncedText.length>24000)throw Error("Message is too long.");await addDoc(collection(db,"publicChatMessages"),{uid,text:syncedText,createdAt:serverTimestamp(),...replyData,...(packed.images.length?{images:packed.images}:{})});
+   const replyData=reply?{replyTo:reply}:{};const packed=await packMessageImages(attachments);if(auth.currentUser?.uid!==uid)return;const syncedText=mediaPack(raw,packed.items);if(syncedText.length>24000)throw Error("Message is too long.");const message=await addDoc(collection(db,"publicChatMessages"),{uid,text:syncedText,createdAt:serverTimestamp(),...replyData,...(packed.images.length?{images:packed.images}:{})});
+   if(auth.currentUser?.uid===uid)void notifyRetention(auth.currentUser,"public",message.id);
    if(auth.currentUser?.uid!==uid)return;
    lastSent=Date.now();$("pc-text").value="";publicAttachments.length=0;mediaChips(publicChips,publicAttachments);clearReply();status("");
   }catch(error){status("Message not sent: "+error.message);}
