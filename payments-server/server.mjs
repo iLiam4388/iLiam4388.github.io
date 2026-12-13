@@ -1,3 +1,4 @@
+import {authorizedTarget,createRetentionRunner,purgeOlderMessages,retainPosts} from './community-retention-core.mjs';
 import {S3Client,PutObjectCommand,GetObjectCommand,DeleteObjectsCommand,ListObjectsV2Command} from '@aws-sdk/client-s3';
 import express from 'express';
 import Stripe from 'stripe';
@@ -314,6 +315,21 @@ app.post('/ai-test/chat-action',aiUser,async(req,res)=>{
  }catch(e){console.warn('LiamGPT conversation action failed',e?.name||'Error');return res.status(503).json({error:'Could not save or load this conversation.'});}
 });
 
+// Authenticated post-commit retention hints; deletion limits are server-owned.
+const retentionRunner=createRetentionRunner(target=>target.key==='posts'?retainPosts(db,()=>FieldValue.delete()):purgeOlderMessages(db,target.ref,target.keep));
+const retentionRate=new Map();
+app.post('/community-retention/notify',aiUser,async(req,res)=>{
+ const now=Date.now(),uid=req.uid;
+ for(const [key,value] of retentionRate)if(now-value.start>=60000)retentionRate.delete(key);
+ const entry=retentionRate.get(uid)||{start:now,count:0};
+ if(entry.count>=30||(!retentionRate.has(uid)&&retentionRate.size>=1000))return res.sendStatus(429);
+ entry.count++;retentionRate.set(uid,entry);
+ try{
+  const target=await authorizedTarget(db,uid,req.body);
+  if(!target)return res.sendStatus(403);
+  return res.sendStatus(await retentionRunner(target)?204:429);
+ }catch(e){console.warn('Community retention deferred',e?.name||'Error');return res.sendStatus(503);}
+});
 app.get('/ai-test/status',aiUser,async(req,res)=>{
  try{const budget=await aiBudget(req.uid);res.json({configured:!!process.env.CLOUDFLARE_API_TOKEN&&/^[a-f0-9]{32}$/i.test(process.env.CLOUDFLARE_ACCOUNT_ID||''),remaining:budget.remaining,limits:budget.limits,pro:budget.pro,adminPro:budget.adminPro,model:budget.pro?'GPT-OSS 120B':'GPT-OSS 20B'});}
  catch{return res.status(503).json({error:'AI usage service unavailable.'});}
