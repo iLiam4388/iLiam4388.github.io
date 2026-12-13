@@ -1,3 +1,4 @@
+import {notifyRetention} from './community-retention-client.js?v=1';
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,collection,doc,getDoc,getDocs,setDoc,addDoc,deleteDoc,updateDoc,onSnapshot,query,where,orderBy,limit,serverTimestamp,writeBatch,getDocsFromServer,increment} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
@@ -740,6 +741,7 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
     if(err.code!=="permission-denied")throw err;
     await setDoc(message,data);
    }
+   if(auth.currentUser?.uid===uid)void notifyRetention(auth.currentUser,"chat",message.id,chatId);
    if(auth.currentUser?.uid!==uid||current?.id!==chatId)return;
    clearReply();
    $("im-input").value="";messageAttachments.length=0;mediaChips(messageChips,messageAttachments);
