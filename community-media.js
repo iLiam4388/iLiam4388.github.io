@@ -12,16 +12,16 @@ export function configureSharedMedia(options){sharedContext=options;}
 export const isSharedImage=(u,kind='Image')=>kind==='Image'&&typeof u==='string'&&/^shared:[A-Za-z0-9]{20}:[a-f0-9-]{36}$/.test(u);
 async function prepareSharedImage(blob){
  if(!blob?.size)throw Error('The original image is missing from this browser.');
- if(blob.size<=(blob.type==='image/gif'?SHARED_IMAGE_MAX:SHARED_IMAGE_TARGET)&&SHARED_IMAGE_TYPES.includes(blob.type))return blob;
+ if(blob.size<=(blob.type==='image/gif'?SHARED_IMAGE_MAX:SHARED_IMAGE_TARGET)&&['image/png','image/gif'].includes(blob.type))return blob;
  if(blob.type==='image/gif')throw Error('This animated GIF is too large to share. Resize it to 768 KiB or use a URL to preserve animation.');
  const u=URL.createObjectURL(blob),n=node('Image');
  try{
   await load(n,u,'Image');
-  const c=document.createElement('canvas');let scale=Math.min(1,1600/Math.max(n.naturalWidth,n.naturalHeight));
-  for(let i=0;i<10;i++){
+  const c=document.createElement('canvas');let scale=Math.min(1,4096/Math.max(n.naturalWidth,n.naturalHeight));
+  for(let i=0;i<18;i++){
    c.width=Math.max(1,Math.round(n.naturalWidth*scale));c.height=Math.max(1,Math.round(n.naturalHeight*scale));
    c.getContext('2d').drawImage(n,0,0,c.width,c.height);
-   const out=await new Promise(resolve=>c.toBlob(resolve,'image/webp',Math.max(.62,.9-i*.035)));
+   const out=await new Promise(resolve=>c.toBlob(resolve,'image/png'));
    if(out?.size&&out.size<=SHARED_IMAGE_TARGET&&SHARED_IMAGE_TYPES.includes(out.type))return out;
    scale*=.78;
   }
@@ -101,18 +101,23 @@ function load(n,url,kind){return new Promise((ok,fail)=>{const timer=setTimeout(
 async function inspect(blob,kind){if(!blob?.size||blob.size>(kind==='Image'?IMAGE_MAX:MAX)||!(kind==='Image'?/^image\/(jpeg|png|webp|gif|avif|bmp|heic|heif)$/i.test(blob.type):blob.type.startsWith('video/')))throw Error('Choose a supported '+kind.toLowerCase()+(kind==='Image'?' under 100 MB.':' under 20 MB.'));const u=URL.createObjectURL(blob),n=node(kind);try{await load(n,u,kind);if(kind==='Video'&&(!Number.isFinite(n.duration)||n.duration<=0||n.duration>60))throw Error('Videos must be 60 seconds or shorter.');return kind==='Video'?n.duration:0;}finally{n.removeAttribute('src');if(kind==='Video')n.load();URL.revokeObjectURL(u);}}
 async function prepareImage(blob){
  if(!blob?.size||blob.size>IMAGE_MAX)throw Error('Choose an image under 100 MB.');
- const u=URL.createObjectURL(blob),n=node('Image');
+ if(blob.type==='image/gif')return blob;
+ let source=blob;
+ let u=URL.createObjectURL(source),n=node('Image');
  try{
-  await load(n,u,'Image');
-  if(blob.size<=IMAGE_TARGET&&Math.max(n.naturalWidth,n.naturalHeight)<=4096)return blob;
-  if(/image\/(gif|webp|png|avif)/i.test(blob.type)&&blob.size<=MAX)return blob;
-  if(blob.type==='image/gif')throw Error('Animated GIFs over 20 MB need to be resized first to preserve animation.');
+  try{await load(n,u,'Image');}catch(error){
+   if(!/heic|heif/i.test(blob.type+' '+(blob.name||'')))throw error;
+   const mod=await import('https://cdn.jsdelivr.net/npm/heic2any@0.0.4/+esm');
+   const converted=await mod.default({blob,toType:'image/png'});
+   source=Array.isArray(converted)?converted[0]:converted;
+   URL.revokeObjectURL(u);u=URL.createObjectURL(source);n=node('Image');await load(n,u,'Image');
+  }
   const c=document.createElement('canvas');let scale=Math.min(1,4096/Math.max(n.naturalWidth,n.naturalHeight));
-  for(let i=0;i<7;i++){
+  for(let i=0;i<16;i++){
    c.width=Math.max(1,Math.round(n.naturalWidth*scale));c.height=Math.max(1,Math.round(n.naturalHeight*scale));
    c.getContext('2d').drawImage(n,0,0,c.width,c.height);
-   const out=await new Promise(resolve=>c.toBlob(resolve,'image/webp',Math.max(.65,.92-i*.05)));
-   if(out&&out.size<=IMAGE_TARGET)return out;
+   const out=await new Promise(resolve=>c.toBlob(resolve,'image/png'));
+   if(out?.size&&out.size<=IMAGE_TARGET)return out;
    scale*=.75;
   }
   throw Error('This image could not be compressed enough.');
@@ -338,7 +343,7 @@ function openStockPanel(kind,d,panel,add){
  panel.append(field,btn('Search',search),el('p','SafeSearch is on. Search online images, memes and stock media; video results currently use the approved collection.'),status,results,tail);
  removal.observe(panel,{childList:true});d.addEventListener('close',dispose,{once:true});field.focus();search();
 }
-export function openMediaPicker(kind,onAdd,initialSource=''){const {d,body,close}=dialog('Add '+kind),choices=el('div',undefined,'cm-media-options'),panel=el('div');body.append(el('p','Choose where to get your '+kind.toLowerCase()+'. Each option works a little differently.','cm-picker-intro'),choices,panel);const option=(label,description,fn)=>{const b=btn('',fn);b.className='cm-media-option';b.append(el('strong',label),el('span',description));return b;};const add=m=>{if(d.open){onAdd(m);close();}};function file(camera){const input=el('input');input.type='file';input.accept=kind==='Image'?'image/*':'video/*';if(camera)input.setAttribute('capture','environment');input.style.position='absolute';input.style.opacity='0';input.style.width='1px';input.style.height='1px';panel.append(input);input.onchange=async()=>{const f=input.files?.[0];if(!f)return;try{const blob=kind==='Image'?await prepareImage(f):f,duration=await inspect(blob,kind),url='local:'+crypto.randomUUID();await put(url,{blob,duration});add({kind,url});}catch(e){alert('Could not add '+kind.toLowerCase()+': '+e.message+' If this is a HEIC photo, try a JPEG or screenshot.');}finally{input.remove();}};input.click();}
+export function openMediaPicker(kind,onAdd,initialSource=''){const {d,body,close}=dialog('Add '+kind),choices=el('div',undefined,'cm-media-options'),panel=el('div');body.append(el('p','Choose where to get your '+kind.toLowerCase()+'. Each option works a little differently.','cm-picker-intro'),choices,panel);const option=(label,description,fn)=>{const b=btn('',fn);b.className='cm-media-option';b.append(el('strong',label),el('span',description));return b;};const add=m=>{if(d.open){onAdd(m);close();}};function file(camera){const input=el('input');input.type='file';input.accept=kind==='Image'?'image/*,.png,.jpg,.jpeg,.webp,.heic,.heif,.bmp,.gif,.avif':'video/*';if(camera)input.setAttribute('capture','environment');input.style.position='absolute';input.style.opacity='0';input.style.width='1px';input.style.height='1px';panel.append(input);input.onchange=async()=>{const f=input.files?.[0];if(!f){input.remove();return;}const status=el('p','Processing '+kind.toLowerCase()+'…');status.setAttribute('role','status');panel.append(status);try{const blob=kind==='Image'?await prepareImage(f):f,duration=await inspect(blob,kind),url='local:'+crypto.randomUUID();await put(url,{blob,duration});add({kind,url});}catch(e){alert('Could not add '+kind.toLowerCase()+': '+e.message);}finally{status.remove();input.remove();}};input.click();}
 choices.append(option('Upload from device',kind==='Image'?'Choose a file. It will sync when you publish your post.':'Choose a file from your device. Only this browser can view it.',()=>file(false)),option(kind==='Image'?'Take photo':'Record video',kind==='Image'?'Take a new picture. It will sync when you publish your post.':'Record a new clip with your camera. Saved on this browser only.',()=>file(true)),option('Upload from URL (OG method)','Paste a direct media link to share it with other users.',()=>{panel.replaceChildren();const field=el('input'),status=el('p');field.type='url';field.placeholder='https://…';panel.append(field,btn('Add link',async()=>{const url=http(field.value.trim());if(!url){status.textContent='Enter a valid HTTP(S) URL.';return;}try{if(kind==='Video'){status.textContent='Checking duration…';await checkVideo({url});}add({kind,url});}catch(e){status.textContent=e.message+' Use a direct video file URL.';}}),status);field.focus();}),option('Browse stock '+(kind==='Image'?'images':'videos'),kind==='Image'?'Search online images and memes with SafeSearch enabled.':'Find clips from the approved stock video collection.',()=>openStockPanel(kind,d,panel,add)));choices.append(option('Liam Library','Browse community '+(kind==='Image'?'images':'videos')+' or submit your own for moderator approval.',()=>openLeonLibrary(d,panel,add,stockBlocked,kind)));if(initialSource==='stock')choices.children[3]?.click();if(initialSource==='library')choices.lastElementChild?.click();body.append(el('p','Uploaded photos sync when posted. URL images display automatically. Device images: up to 100 MB before compression; shared copies are compressed to 768 KiB. Device videos remain local (up to 60 seconds).'));}
 // Standalone static drawings. No source media or rendered sketch upload.
 export function openSketch(onSave,existing){
