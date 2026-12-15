@@ -74,7 +74,22 @@ function render(pending,pendingMode=mode){for(const url of urls)URL.revokeObject
  const root=$('messages');root.replaceChildren();if(!c?.messages?.length&&!pending){const empty=document.createElement('div');empty.className='empty';const h=document.createElement('h2');h.textContent='What’s on your mind?';const p=document.createElement('p');p.textContent='Ask LiamGPT anything. Auto mode chooses chat or image generation from your request.';const emblem=document.createElement('div');emblem.className='empty-logo';emblem.append(icon('spark'));empty.append(emblem,h,p);const examples=document.createElement('div');examples.className='examples';for(const [ic,title,kind,prompt] of [['chat','Explore an idea','auto','Explain something interesting about space.'],['edit','Help me write','auto','Help me write a short story.']]){const b=document.createElement('button');b.type='button';label(b,ic,title);b.disabled=!user||busy||!loaded;b.onclick=()=>{setMode(kind);$('prompt').value=prompt;update();$('prompt').focus();};examples.append(b);}empty.append(examples);root.append(empty);}else for(const m of c?.messages||[])root.append(bubble(m));
  if(pending){const wait=bubble({role:'assistant',text:pendingMode==='image'?'Creating your image…':pendingMode==='auto'?'Auto is processing your request…':'Thinking…'});wait.classList.add('pending');wait.setAttribute('aria-busy','true');wait.querySelector('.actions')?.remove();const dots=document.createElement('span');dots.className='typing';dots.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)dots.append(document.createElement('i'));wait.append(dots);root.append(bubble({role:'user',text:pending}),wait);}
  const total=c?.messages?.length||0,used=c?history(c).length:0;$('context-note').textContent=total>used?'Using '+used+' recent messages · older messages saved in Firebase':(c?.memory?'Conversation memory bank active':'Conversation-only memory');root.scrollTop=root.scrollHeight;update();}
-async function api(account,path,body){const token=await account.getIdToken();const res=await fetch((path.startsWith('/pro/')?liveBackend:backend)+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(120000)});const data=await res.json().catch(()=>null);if(!res.ok){const e=Error(data?.error||'Server HTTP '+res.status);e.remaining=data?.remaining;throw e;}return data;}
+async function api(account,path,body){
+ const token=await account.getIdToken(),url=(path.startsWith('/pro/')?liveBackend:backend)+path;
+ const read=!body;
+ for(let attempt=0;attempt<(read?3:1);attempt++){
+  try{
+   const res=await fetch(url,{method:read?'GET':'POST',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(read?90000:180000)});
+   const data=await res.json().catch(()=>null);
+   if(!res.ok||!data){const e=Error(data?.error||'Server HTTP '+res.status);e.remaining=data?.remaining;e.transient=[408,429,502,503,504].includes(res.status)||(!data&&res.ok);throw e;}
+   return data;
+  }catch(e){
+   if(!read||attempt===2||!(e.transient||e.name==='TimeoutError'||e.name==='TypeError'||e.name==='AbortError'))throw e;
+   if(user===account&&!loaded)$('status').textContent='Server is starting… reconnecting automatically.';
+   await new Promise(resolve=>setTimeout(resolve,1500*(attempt+1)));
+  }
+ }
+}
 async function action(account,kind,id,extra={}){return api(account,'/ai-test/chat-action',{action:kind,id,...extra});}
 function hydrate(meta,turns){
  const old=localCache.find(c=>c.id===meta.id),messages=[];
@@ -111,7 +126,7 @@ async function fetchMissingChatImages(account,c,guard=()=>true){
  let token;try{token=await account.getIdToken();}catch{return;}
  let next=0;
  await Promise.all(Array.from({length:Math.min(3,pending.length)},async()=>{
-  while(guard()&&next<pending.length){const m=pending[next++];try{const res=await fetch(backend+'/ai-test/image/'+encodeURIComponent(c.id)+'/'+m.seq,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});if(res.ok&&res.headers.get('content-type')?.startsWith('image/jpeg')){const image=await verifiedImage(await res.blob());if(guard())m.image=image;}}catch{}}
+  while(guard()&&next<pending.length){const m=pending[next++];try{const res=await fetch(backend+'/ai-test/image/'+encodeURIComponent(c.id)+'/'+m.seq,{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(45000)});if(res.ok&&res.headers.get('content-type')?.startsWith('image/jpeg')){const image=await verifiedImage(await res.blob());if(guard())m.image=image;}}catch{}}
  }));
 }
 async function loadCloud(account,id,withImages=true){
@@ -142,6 +157,7 @@ async function refreshAllowance(){
   if(!s?.remaining||!s?.limits)return;
   remaining=s.remaining;limits=s.limits;pro=s.pro===true;adminPro=s.adminPro===true;accessKnown=true;ready=s.configured===true;
   if(!pro)modelChoice='free';
+  if(ready&&/unavailable|server|timed out|not configured/i.test($('status').textContent))$('status').textContent='';
   update();
  }catch(e){console.warn('Allowance refresh unavailable',e);}})();
  quotaRequest=pending;
@@ -167,7 +183,7 @@ setInterval(()=>void refreshAllowance(),60000);
 onAuthStateChanged(auth,async account=>{
  const id=++epoch;if(stopRoleWatch){stopRoleWatch();stopRoleWatch=null;}user=account;mode='auto';retry=null;pro=false;adminPro=false;accessKnown=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;limits={text:0,image:0};$('prompt').value='';$('login').hidden=!!account;setMode('auto');render();
  if(!account){$('status').textContent='Sign in to iLiam to start chatting.';return;}
- $('status').textContent='Syncing conversations…';
+ $('status').textContent='Connecting to LiamGPT… the server may need time to wake up.';
  // Start independent requests together. A checkout return must verify before status.
  const listRequest=reloadList(account).then(value=>({value}),error=>({error}));
  const statusRequest=(async()=>{await checkProReturn(account,id);if(id!==epoch)return null;return api(account,'/ai-test/status');})().then(value=>({value}),error=>({error}));
