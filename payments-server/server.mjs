@@ -6,6 +6,8 @@ import {initializeApp,cert} from 'firebase-admin/app';
 import {readFileSync} from 'node:fs';
 import {getAuth} from 'firebase-admin/auth';
 import {getFirestore,FieldValue} from 'firebase-admin/firestore';
+import {getStorage} from 'firebase-admin/storage';
+import {firebaseImages} from './ai-firebase-images.mjs';
 import {packFor,paidOrder,netCoins} from './payment-core.mjs';
 import {safeChatAnswer,unsupportedImageClaim} from './ai-routing.mjs';
 import {autoInstructions,parseAutoReply} from './ai-auto.mjs';
@@ -215,10 +217,16 @@ function aiMeta(s){const d=s.data()||{};return {id:s.id,title:aiTitle(d.title),m
 const aiTurnId=i=>String(i).padStart(10,'0');
 const r2Ready=()=>['R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','R2_BUCKET'].every(k=>process.env[k]);
 const r2=()=>new S3Client({region:'auto',endpoint:'https://'+process.env.R2_ACCOUNT_ID+'.r2.cloudflarestorage.com',credentials:{accessKeyId:process.env.R2_ACCESS_KEY_ID,secretAccessKey:process.env.R2_SECRET_ACCESS_KEY}});
+const imageBucket=process.env.LIAMGPT_FIREBASE_STORAGE_BUCKET?.trim();
+const cloudImages=imageBucket?firebaseImages(getStorage(firebase).bucket(imageBucket)):null;
 const pendingRetention=new Map();
 function cleanAiRetention(uid,snap){
  if(pendingRetention.has(uid)||!snap.docs.some(s=>s.data().deleted&&s.data().cleanupPending===true))return;
- const task=cleanupDeletedChats(db,snap.docs,r2Ready()?(owner,id)=>deleteR2Prefix(r2(),process.env.R2_BUCKET,imagePrefix(owner,id),ListObjectsV2Command,DeleteObjectsCommand):null);
+ const task=cleanupDeletedChats(db,snap.docs,(cloudImages||r2Ready())?async(owner,id)=>{
+  const prefix=imagePrefix(owner,id);
+  if(cloudImages)await cloudImages.removeConversation(prefix);
+  if(r2Ready())await deleteR2Prefix(r2(),process.env.R2_BUCKET,prefix,ListObjectsV2Command,DeleteObjectsCommand);
+ }:null);
  pendingRetention.set(uid,task);
  void task.catch(e=>console.warn('AI retention cleanup failed',e?.name||'Error')).finally(()=>pendingRetention.delete(uid));
 }
@@ -231,11 +239,17 @@ const imageKey=(uid,id,seq)=>imagePrefix(uid,id)+aiTurnId(seq)+'.jpg';
 app.get('/ai-test/image/:id/:seq',aiUser,async(req,res)=>{
  const {id,seq}=req.params,n=Number(seq);
  if(!aiId(id)||!/^\d{1,10}$/.test(seq)||!Number.isSafeInteger(n))return res.sendStatus(400);
- if(!r2Ready())return res.sendStatus(503);
+ if(!cloudImages&&!r2Ready())return res.sendStatus(503);
  try{const ref=aiChats(req.uid).doc(id),chat=await ref.get(),turn=await ref.collection('turns').doc(aiTurnId(n)).get();
  if(!chat.exists||chat.data().deleted||turn.data()?.kind!=='image')return res.sendStatus(404);
- const obj=await r2().send(new GetObjectCommand({Bucket:process.env.R2_BUCKET,Key:imageKey(req.uid,id,n)}));
- res.set({'Content-Type':'image/jpeg','Cache-Control':'private, no-store'}).send(Buffer.from(await obj.Body.transformToByteArray()));
+ const key=imageKey(req.uid,id,n);
+ let bytes=cloudImages?await cloudImages.load(key):null;
+ if(!bytes&&r2Ready()){
+  const obj=await r2().send(new GetObjectCommand({Bucket:process.env.R2_BUCKET,Key:key}));
+  bytes=Buffer.from(await obj.Body.transformToByteArray());
+ }
+ if(!bytes)return res.sendStatus(404);
+ return res.set({'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}).send(bytes);
  }catch(e){res.sendStatus(e.name==='NoSuchKey'?404:503);}
 });
 function aiTurn(d){
@@ -394,12 +408,13 @@ app.post('/ai-test/generate',aiUser,async(req,res)=>{
    const visible=safeChatAnswer(clean,mode)+(choice.finish_reason==='length'?'\n\n[Response reached its length limit.]':'');return await finish(visible,{text:visible,limited:choice.finish_reason==='length'});
   }
   const b=decodeGeneratedImage(data?.result?.image);
-  // Store the validated turn before using its sequence for R2, avoiding writes to a
+  // Store the validated turn before uploading by sequence, avoiding writes to a
   // conflicting turn when a different device has already changed the conversation.
   const turn={...aiTurn({prompt:prompt.trim(),answer:'Generated image',kind,at:Date.now(),imagePrompt}),imageVerified:true};
   const seq=await aiSaveTurn(ref,turn,context.count,reservation);committed=true;
   let synced=false;
-  if(r2Ready())try{await r2().send(new PutObjectCommand({Bucket:process.env.R2_BUCKET,Key:imageKey(req.uid,chatId,seq),Body:b,ContentType:'image/jpeg'}),{abortSignal:AbortSignal.timeout(12000)});synced=true;}catch(e){console.warn('Image sync upload failed',e.name);}
+  if(cloudImages)try{await cloudImages.save(imageKey(req.uid,chatId,seq),b);synced=true;}catch(e){console.warn('Firebase generated image upload failed',Number(e?.code)||e?.name||'Error');}
+  else if(r2Ready())try{await r2().send(new PutObjectCommand({Bucket:process.env.R2_BUCKET,Key:imageKey(req.uid,chatId,seq),Body:b,ContentType:'image/jpeg'}),{abortSignal:AbortSignal.timeout(12000)});synced=true;}catch(e){console.warn('Image sync upload failed',e.name);}
   return res.json({kind,image:b.toString('base64'),synced,turn:{...turn,seq},remaining,limits:budget.limits,pro:budget.pro,adminPro:budget.adminPro,model:chosenModel===PRO_MODEL?'pro':'free'});
  }catch(e){
   console.warn('LiamGPT request failed',e?.name||'Error');

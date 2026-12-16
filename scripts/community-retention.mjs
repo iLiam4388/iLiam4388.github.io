@@ -2,6 +2,8 @@
 // Never put the Firebase service-account key in browser JavaScript or this repository.
 import {initializeApp,cert} from "firebase-admin/app";
 import {getFirestore,FieldValue} from "firebase-admin/firestore";
+import {getStorage} from "firebase-admin/storage";
+import {firebaseImages} from "../payments-server/ai-firebase-images.mjs";
 import {trimAiChats,cleanupDeletedChats,imagePrefix,deleteR2Prefix} from "../payments-server/ai-retention.mjs";
 import {PUBLIC_CHAT_HISTORY,chatRetentionLimit,purgeOlderMessages,retainPosts} from "../payments-server/community-retention-core.mjs";
 
@@ -21,6 +23,14 @@ async function retainLiamGPT(){
   const client=new S3Client({region:'auto',endpoint:'https://'+process.env.R2_ACCOUNT_ID+'.r2.cloudflarestorage.com',credentials:{accessKeyId:process.env.R2_ACCESS_KEY_ID,secretAccessKey:process.env.R2_SECRET_ACCESS_KEY}});
   removeImages=(uid,id)=>deleteR2Prefix(client,process.env.R2_BUCKET,imagePrefix(uid,id),ListObjectsV2Command,DeleteObjectsCommand);
  }
+ const imageBucket=process.env.LIAMGPT_FIREBASE_STORAGE_BUCKET?.trim();
+ if(imageBucket){
+  const images=firebaseImages(getStorage().bucket(imageBucket)),legacy=removeImages;
+  removeImages=async(uid,id)=>{
+   await images.removeConversation(imagePrefix(uid,id));
+   if(legacy)await legacy(uid,id);
+  };
+ }
  let accounts=0,cleaned=0,pending=0;
  // listDocuments includes missing parent documents with existing subcollections.
  for(const account of await db.collection('liamGptAccounts').listDocuments()){
@@ -28,7 +38,7 @@ async function retainLiamGPT(){
   const result=await cleanupDeletedChats(db,snap.docs,removeImages);
   accounts++;cleaned+=result.cleaned;pending+=result.pending;
  }
- console.log('LiamGPT retention: '+accounts+' accounts checked, '+cleaned+' image cleanups completed, '+pending+' pending'+(configured?'':' (R2 secrets not configured; AI service can retry)'));
+ console.log('LiamGPT retention: '+accounts+' accounts checked, '+cleaned+' image cleanups completed, '+pending+' pending'+(removeImages?'':' (image storage not configured; AI service can retry)'));
 }
 
 async function main(){

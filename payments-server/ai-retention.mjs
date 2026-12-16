@@ -30,7 +30,7 @@ export async function cleanupDeletedChats(db,docs,removeImages){
   if(!data.deleted||data.cleanupPending!==true)continue;
   try{
    await db.recursiveDelete(s.ref.collection('turns'));
-   // A recently completed generation may still be writing its R2 image.
+   // A recently completed generation may still be writing its image.
    const deletedAt=data.updatedAt?.toMillis?.()||0;
    if(!removeImages||!deletedAt||Date.now()-deletedAt<IMAGE_CLEANUP_GRACE_MS){pending++;continue;}
    await removeImages(s.ref.parent.parent.id,s.id);

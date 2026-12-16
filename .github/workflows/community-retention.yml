@@ -27,6 +27,7 @@ jobs:
       - name: Archive posts, trim messages and LiamGPT conversations
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          LIAMGPT_FIREBASE_STORAGE_BUCKET: ${{ vars.LIAMGPT_FIREBASE_STORAGE_BUCKET }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
