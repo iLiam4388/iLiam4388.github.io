@@ -9,7 +9,7 @@ function icon(name){const s=document.createElementNS(SVG,'svg'),u=document.creat
 function label(el,name,text){el.replaceChildren(icon(name),document.createTextNode(text));}
 
 let user=null,chats=[],active=null,mode='auto',ready=false,busy=false,remaining=null,epoch=0,dbPromise=null,saveQueue=Promise.resolve(),urls=[],limits={text:0,image:0},loaded=false,localCache=[];
-let quotaRequest=null,quotaEpoch=0,stopRoleWatch=null;
+let quotaRequest=null,quotaEpoch=0,stopRoleWatch=null,usageFailed=false;
 let pro=false,adminPro=false,accessKnown=false,modelChoice='free',billing=null,billingBusy=false,retry=null;
 const liveBackend='https://iliam-payments-live.onrender.com';
 const clock=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
@@ -54,7 +54,9 @@ function cacheChat(c){const old=localCache.findIndex(x=>x.id===c.id);const clone
 function history(c){const out=[];if(!Array.isArray(c?.messages))return out;let bytes=0;for(let i=c.messages.length-2;i>=0&&out.length<32;i-=2){const pair=c.messages.slice(i,i+2).map(m=>({role:m.role,content:m.text}));const size=pair.reduce((n,m)=>n+new TextEncoder().encode(m.content).length,0);if(pair.some(m=>m.content.length>16000)||bytes+size>24000)break;out.unshift(...pair);bytes+=size;}return out;}
 function setSidebar(show){document.querySelector('.layout').classList.toggle('collapsed',!show);$('toggle-history').setAttribute('aria-expanded',String(show));}
 $('toggle-history').onclick=()=>setSidebar($('toggle-history').getAttribute('aria-expanded')!=='true');setSidebar(!matchMedia('(max-width:650px)').matches);
-function renderUsage(){$('quota').replaceChildren();if(!remaining){$('quota').textContent='Usage unavailable';return;}for(const [k,max,label] of [['text',limits.text,'Messages'],['image',limits.image,'Images']]){const row=document.createElement('div');row.className='usage-row';row.textContent=label+': '+remaining[k]+' / '+max+' available';const meter=document.createElement('div'),fill=document.createElement('span');meter.className='meter';fill.style.width=Math.max(0,Math.min(100,remaining[k]/Math.max(1,max)*100))+'%';meter.append(fill);row.append(meter);$('quota').append(row);}}
+function usagePlaceholder(signedIn,failed){return !signedIn?'Sign in to see your usage.':failed?'Usage temporarily unavailable.':'Checking usage…';}
+function validUsage(s){return ['text','image'].every(k=>Number.isFinite(s?.remaining?.[k])&&Number.isFinite(s?.limits?.[k]));}
+function renderUsage(){$('quota').replaceChildren();$('quota-note').hidden=!remaining;if(!remaining){$('quota').textContent=usagePlaceholder(!!user,usageFailed);return;}for(const [k,max,label] of [['text',limits.text,'Messages'],['image',limits.image,'Images']]){const row=document.createElement('div');row.className='usage-row';row.textContent=label+': '+remaining[k]+' / '+max+' available';const meter=document.createElement('div'),fill=document.createElement('span');meter.className='meter';fill.style.width=Math.max(0,Math.min(100,remaining[k]/Math.max(1,max)*100))+'%';meter.append(fill);row.append(meter);$('quota').append(row);}}
 function update(){const c=selected();$('retry').hidden=!retry||retry.chatId!==active||retry.mode!==mode||retry.prompt!==$('prompt').value.trim();$('retry').disabled=busy||!ready||!loaded||(mode==='auto'?(remaining?.text===0&&remaining?.image===0):remaining?.[mode]===0);$('model-select').disabled=!user||!loaded||busy||billingBusy;$('upgrade-pro').disabled=billingBusy||!!user&&!accessKnown;syncModelUI();$('send').disabled=!ready||!loaded||!c||busy||(mode==='auto'?(remaining?.text===0&&remaining?.image===0):remaining?.[mode]===0);$('new-chat').disabled=!user||!loaded||busy;$('delete-chat').disabled=!c||busy||!loaded;$('rename-chat').disabled=!c||busy||!loaded;$('memory-chat').disabled=!c||busy||!loaded;$('auto-mode').disabled=busy;$('char-count').textContent=$('prompt').value.length+' / 1000';$('text-mode').disabled=busy;$('image-mode').disabled=busy;$('prompt').disabled=!user||busy||!loaded;renderUsage();}
 function textContent(el,value){const pieces=value.split(/(```[\s\S]*?```)/g);for(const piece of pieces){if(piece.startsWith('```')&&piece.endsWith('```')){const p=document.createElement('pre');p.textContent=piece.slice(3,-3).replace(/^[a-zA-Z0-9_+-]+\n/,'');el.append(p);}else{const lines=piece.split(/(\*\*[^*]+\*\*)/g);for(const part of lines){if(part.startsWith('**')&&part.endsWith('**')){const b=document.createElement('strong');b.textContent=part.slice(2,-2);el.append(b);}else el.append(document.createTextNode(part));}}}}
 function labelAction(el,name,text){label(el,name,text);}
@@ -157,7 +159,8 @@ async function refreshAllowance(){
   if(id!==epoch||busy)return;
   const s=await api(account,'/ai-test/status');
   if(id!==epoch||busy)return;
-  if(!s?.remaining||!s?.limits)return;
+  if(!validUsage(s)){usageFailed=true;update();return;}
+  usageFailed=false;
   remaining=s.remaining;limits=s.limits;pro=s.pro===true;adminPro=s.adminPro===true;accessKnown=true;ready=s.configured===true;
   if(!pro)modelChoice='free';
   if(ready&&/unavailable|server|timed out|not configured/i.test($('status').textContent))$('status').textContent='';
@@ -184,12 +187,23 @@ window.addEventListener('focus',()=>void refreshAllowance());
 window.addEventListener('online',()=>void refreshAllowance());
 setInterval(()=>void refreshAllowance(),60000);
 onAuthStateChanged(auth,async account=>{
- const id=++epoch;if(stopRoleWatch){stopRoleWatch();stopRoleWatch=null;}user=account;mode='auto';retry=null;pro=false;adminPro=false;accessKnown=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;limits={text:0,image:0};$('prompt').value='';$('login').hidden=!!account;setMode('auto');render();
+ const id=++epoch;if(stopRoleWatch){stopRoleWatch();stopRoleWatch=null;}user=account;mode='auto';retry=null;pro=false;adminPro=false;accessKnown=false;modelChoice='free';billing=null;billingBusy=false;$('pro-dialog').close();chats=[];localCache=[];active=null;busy=false;ready=false;loaded=false;remaining=null;usageFailed=false;limits={text:0,image:0};$('prompt').value='';$('login').hidden=!!account;setMode('auto');render();
  if(!account){$('status').textContent='Sign in to iLiam to start chatting.';return;}
  $('status').textContent='Connecting to LiamGPT… the server may need time to wake up.';
  // Start independent requests together. A checkout return must verify before status.
  const listRequest=reloadList(account).then(value=>({value}),error=>({error}));
- const statusRequest=(async()=>{await checkProReturn(account,id);if(id!==epoch)return null;return api(account,'/ai-test/status');})().then(value=>({value}),error=>({error}));
+ const statusRequest=(async()=>{
+  try{
+   await checkProReturn(account,id);if(id!==epoch)return {};
+   const value=await api(account,'/ai-test/status');
+   if(!validUsage(value))throw Error('Could not check daily usage. Retrying automatically.');
+   if(id===epoch){remaining=value.remaining;limits=value.limits;usageFailed=false;renderUsage();}
+   return {value};
+  }catch(error){
+   if(id===epoch){usageFailed=true;renderUsage();}
+   return {error};
+  }
+ })();
  let previous=null;try{previous=await load(account.uid);}catch(e){if(id===epoch)$('status').textContent='Could not open the local image cache.';}
  if(id!==epoch)return;
  if(Array.isArray(previous?.chats))localCache=previous.chats;
@@ -204,7 +218,7 @@ onAuthStateChanged(auth,async account=>{
   // Restore image files after the conversation is usable; cached images already render.
   const stillCurrent=()=>id===epoch&&selected()===c;
   void fetchMissingChatImages(account,c,stillCurrent).then(()=>{if(stillCurrent()){cacheChat(c);if(!busy)render();}}).catch(()=>{});
-  const status=await statusRequest;if(id!==epoch)return;if(status.error)throw status.error;const s=status.value;remaining=s.remaining;limits=s.limits||limits;pro=s.pro===true;adminPro=s.adminPro===true;accessKnown=true;modelChoice=pro?'pro':'free';ready=s.configured;$('status').textContent=ready?'':'AI not configured.';if(new URLSearchParams(location.search).get('upgrade')==='1')showUpgrade();
+  const status=await statusRequest;if(id!==epoch)return;if(status.error){$('status').textContent='Could not check daily usage. Retrying automatically.';void refreshAllowance();return;}const s=status.value;remaining=s.remaining;limits=s.limits||limits;pro=s.pro===true;adminPro=s.adminPro===true;accessKnown=true;modelChoice=pro?'pro':'free';ready=s.configured;$('status').textContent=ready?'':'AI not configured.';if(new URLSearchParams(location.search).get('upgrade')==='1')showUpgrade();
  }catch(e){if(id===epoch)$('status').textContent=e.message;}
  finally{if(id===epoch){update();if(loaded)watchAdminRole(account,id);}}
 });

@@ -73,6 +73,8 @@ app.use((req,res,next)=>{
  res.set('Access-Control-Allow-Origin',ORIGIN);res.set('Vary','Origin');res.set('Access-Control-Allow-Headers','Authorization, Content-Type');res.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.set('Cache-Control','no-store');
  if(req.method==='OPTIONS')return res.sendStatus(204);next();
 });
+// Wake the app without authenticating, fetching quota, or calling AI.
+app.get('/ai-test/ready',(_req,res)=>res.sendStatus(204));
 app.use('/ai-test/generate',express.json({limit:'64kb'}));
 app.use('/ai-test/chat-action',express.json({limit:'256kb'}));
 app.use(express.json({limit:'8kb'}));
