@@ -75,3 +75,31 @@ test('an aborted write never reports a local save or blocks later saves',async()
  assert.equal(await app.load('owner'),undefined);
  assert.equal(await app.cacheChat(chat),true);
 });
+
+test('usage distinguishes sign-out, startup, real failure, and a real zero balance',()=>{
+ const logic=source.slice(source.indexOf('function usagePlaceholder('),source.indexOf('function renderUsage('));
+ const usage=vm.runInNewContext(logic+'; ({usagePlaceholder,validUsage})');
+ assert.match(usage.usagePlaceholder(false,false),/sign in/i);
+ assert.match(usage.usagePlaceholder(true,false),/checking/i);
+ assert.match(usage.usagePlaceholder(true,true),/unavailable/i);
+ assert.equal(usage.validUsage({remaining:{text:0,image:0},limits:{text:10,image:3}}),true);
+ assert.equal(usage.validUsage({remaining:{text:0},limits:{text:10,image:3}}),false);
+ assert.equal(usage.validUsage(null),false);
+});
+
+test('home starts a credential-free warm-up that survives navigation',()=>{
+ const index=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ const warm=index.match(/<script>\s*\/\/ Start waking LiamGPT[\s\S]*?<\/script>/)?.[0];
+ assert.ok(warm);
+ const requests=[];
+ const document={visibilityState:'hidden'};
+ const globals={document,fetch:(url,options)=>{requests.push({url,options});return Promise.reject(Error('offline'));}};
+ vm.runInNewContext(warm.slice(8,-9),globals);
+ assert.equal(requests.length,0);
+ document.visibilityState='visible';
+ vm.runInNewContext(warm.slice(8,-9),globals);
+ assert.equal(requests.length,1);
+ assert.equal(new URL(requests[0].url).pathname,'/ai-test/ready');
+ assert.equal(requests[0].options.credentials,'omit');
+ assert.equal(requests[0].options.keepalive,true);
+});
