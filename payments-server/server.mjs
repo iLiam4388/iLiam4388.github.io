@@ -1,3 +1,4 @@
+import {shouldLockChat} from './ai-chat-lock.mjs';
 import {authorizedTarget,createRetentionRunner,purgeOlderMessages,retainPosts} from './community-retention-core.mjs';
 import {S3Client,PutObjectCommand,GetObjectCommand,DeleteObjectsCommand,ListObjectsV2Command} from '@aws-sdk/client-s3';
 import express from 'express';
@@ -211,7 +212,7 @@ async function releaseImageReservation(reservation){
 const aiChats=uid=>db.collection('liamGptAccounts').doc(uid).collection('chats');
 const aiId=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{16,80}$/.test(s);
 const aiTitle=s=>typeof s==='string'&&s.trim()?s.trim().slice(0,80):'New conversation';
-function aiMeta(s){const d=s.data()||{};return {id:s.id,title:aiTitle(d.title),memory:typeof d.memory==='string'?d.memory:'',count:Number.isSafeInteger(d.count)?d.count:0,updatedAt:d.updatedAt?.toMillis?.()||0,localImport:d.localImport===true};}
+function aiMeta(s){const d=s.data()||{};return {id:s.id,title:aiTitle(d.title),memory:typeof d.memory==='string'?d.memory:'',count:Number.isSafeInteger(d.count)?d.count:0,updatedAt:d.updatedAt?.toMillis?.()||0,localImport:d.localImport===true,readOnly:d.readOnly===true};}
 const aiTurnId=i=>String(i).padStart(10,'0');
 const r2Ready=()=>['R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','R2_BUCKET'].every(k=>process.env[k]);
 const r2=()=>new S3Client({region:'auto',endpoint:'https://'+process.env.R2_ACCOUNT_ID+'.r2.cloudflarestorage.com',credentials:{accessKeyId:process.env.R2_ACCESS_KEY_ID,secretAccessKey:process.env.R2_SECRET_ACCESS_KEY}});
@@ -242,9 +243,13 @@ function aiTurn(d){
  if(!d||typeof d.prompt!=='string'||!d.prompt.trim()||d.prompt.length>4000||typeof d.answer!=='string'||!d.answer.trim()||d.answer.length>80000)throw Error('Invalid conversation turn');
  return {prompt:d.prompt,answer:d.answer,kind:d.kind==='image'?'image':'text',at:Number.isFinite(d.at)?d.at:Date.now(),...(d.kind==='image'&&typeof d.imagePrompt==='string'?{imagePrompt:d.imagePrompt.slice(0,1600)}:{})};
 }
-async function aiSaveTurn(ref,turn,expected,reservation){
+async function aiSaveTurn(ref,turn,expected,reservation,{uid,day,budget}){
  return db.runTransaction(async tx=>{
   const snap=await tx.get(ref),d=snap.data();
+  if(!snap.exists||d.deleted)throw Error('Conversation deleted');
+  if(d.readOnly===true)throw Object.assign(Error('This conversation is permanently read-only.'),{publicMessage:true,httpStatus:409});
+  const usage=budget.pro===false?(await tx.get(aiRefs(uid,day)[1])).data():null;
+  const readOnly=shouldLockChat({pro:budget.pro,usage,limits:budget.limits,kind:turn.kind});
   if(reservation){
    const [global,user]=aiRefs(reservation.uid,reservation.day);
    const gs=await tx.get(global),pending=activeImageReservations(gs.data()?.imageReservations);
@@ -253,17 +258,17 @@ async function aiSaveTurn(ref,turn,expected,reservation){
    tx.set(global,{imageReservations:pending.filter(x=>x.id!==reservation.id),image:FieldValue.increment(1)},{merge:true});
    tx.set(user,{image:FieldValue.increment(1)},{merge:true});
   }
-  if(!snap.exists||d.deleted)throw Error('Conversation deleted');
   const n=d.count||0;
   if(n!==expected)throw Error('Conversation changed on another device');
   tx.create(ref.collection('turns').doc(aiTurnId(n)),{...turn,seq:n});
-  tx.update(ref,{count:n+1,localImport:false,updatedAt:FieldValue.serverTimestamp(),...(n===0&&d.title==='New conversation'?{title:aiTitle(turn.prompt)}:{})});
-  return n;
+  tx.update(ref,{count:n+1,localImport:false,...(readOnly?{readOnly:true}:{}),updatedAt:FieldValue.serverTimestamp(),...(n===0&&d.title==='New conversation'?{title:aiTitle(turn.prompt)}:{})});
+  return {seq:n,readOnly};
  });
 }
 async function aiContext(ref){
  const snap=await ref.get(),d=snap.data();
  if(!snap.exists||d.deleted)return null;
+ if(d.readOnly===true)return {readOnly:true};
  const turns=await ref.collection('turns').orderBy('seq','desc').limit(16).get();
  let bytes=0;const history=[];
  for(const t of turns.docs){const v=t.data(),p=v.prompt,a=v.answer;if(typeof p!=='string'||typeof a!=='string')break;const size=Buffer.byteLength(p,'utf8')+Buffer.byteLength(a,'utf8');if(p.length>16000||a.length>16000||bytes+size>24000)break;history.unshift({role:'user',content:p},{role:'assistant',content:a});bytes+=size;}
@@ -291,7 +296,7 @@ app.post('/ai-test/chat-action',aiUser,async(req,res)=>{
    if(!Number.isSafeInteger(offset)||offset<0||offset>100000)return res.status(400).json({error:'Invalid import offset.'});
    const imported=await db.runTransaction(async tx=>{
     const s=await tx.get(ref),d=s.data()||{};
-    if(d.deleted||s.exists&&!d.localImport)return false;
+    if(d.deleted||d.readOnly===true||s.exists&&!d.localImport)return false;
     const n=d.count||0;if(n>offset)return true;if(n!==offset)return false;
     if(!s.exists)tx.create(ref,{title:aiTitle(req.body.title),memory:'',count:turn?1:0,localImport:true,updatedAt:FieldValue.serverTimestamp()});
     else if(turn)tx.update(ref,{count:n+1,updatedAt:FieldValue.serverTimestamp()});
@@ -348,6 +353,7 @@ app.post('/ai-test/generate',aiUser,async(req,res)=>{
  aiInflight.add(req.uid);let remaining,reservation,committed=false;
  try{
   const context=await aiContext(ref);if(!context)return res.status(404).json({error:'Conversation not found. Refresh your chats.'});
+  if(context.readOnly)return res.status(409).json({error:'This conversation is permanently read-only.',readOnly:true});
   if(expectedCount!==undefined&&context.count!==expectedCount)return res.status(409).json({error:'Conversation changed. Reload it before retrying.'});
   const day=aiDay(),base='https://api.cloudflare.com/client/v4/accounts/'+id+'/ai/';
   let kind=mode,imagePrompt=prompt.trim(),autoAnswer=null,autoLimited=false,routeBudget;
@@ -367,7 +373,7 @@ app.post('/ai-test/generate',aiUser,async(req,res)=>{
   const helper=mode==='image'&&context.history.length>0;
   const budget=await aiBudget(req.uid,mode==='auto'&&kind==='text'?'auto-text':kind,helper,day);remaining=budget.remaining;reservation=budget.reservation;
   const chosenModel=selectProModel(req.body?.model,(routeBudget||budget).pro);
-  const finish=async(answer,extra={})=>{const turn=aiTurn({prompt:prompt.trim(),answer,kind,at:Date.now(),...(kind==='image'?{imagePrompt}:{})});const seq=await aiSaveTurn(ref,turn,context.count,reservation);committed=true;return res.json({kind,...extra,turn:{...turn,seq},remaining,limits:budget.limits,pro:budget.pro,adminPro:budget.adminPro,model:chosenModel===PRO_MODEL?'pro':'free'});};
+  const finish=async(answer,extra={})=>{const turn=aiTurn({prompt:prompt.trim(),answer,kind,at:Date.now(),...(kind==='image'?{imagePrompt}:{})});const {seq,readOnly}=await aiSaveTurn(ref,turn,context.count,reservation,{uid:req.uid,day,budget});committed=true;return res.json({kind,...extra,turn:{...turn,seq},readOnly,remaining,limits:budget.limits,pro:budget.pro,adminPro:budget.adminPro,model:chosenModel===PRO_MODEL?'pro':'free'});};
   if(!budget.accepted)return res.status(429).json({error:budget.helperBlocked?'Shared text allowance reached. Start a new conversation for an image without context.':'Daily personal or shared LiamGPT limit reached.',remaining});
   if(mode==='auto'&&kind==='text'){
    const visible=(unsupportedImageClaim(autoAnswer)?'No image was generated by this response. Please try your image request again.':autoAnswer)+(autoLimited?'\n\n[Response reached its length limit.]':'');
@@ -397,10 +403,10 @@ app.post('/ai-test/generate',aiUser,async(req,res)=>{
   // Store the validated turn before using its sequence for R2, avoiding writes to a
   // conflicting turn when a different device has already changed the conversation.
   const turn={...aiTurn({prompt:prompt.trim(),answer:'Generated image',kind,at:Date.now(),imagePrompt}),imageVerified:true};
-  const seq=await aiSaveTurn(ref,turn,context.count,reservation);committed=true;
+  const {seq,readOnly}=await aiSaveTurn(ref,turn,context.count,reservation,{uid:req.uid,day,budget});committed=true;
   let synced=false;
   if(r2Ready())try{await r2().send(new PutObjectCommand({Bucket:process.env.R2_BUCKET,Key:imageKey(req.uid,chatId,seq),Body:b,ContentType:'image/jpeg'}),{abortSignal:AbortSignal.timeout(12000)});synced=true;}catch(e){console.warn('Image sync upload failed',e.name);}
-  return res.json({kind,image:b.toString('base64'),synced,turn:{...turn,seq},remaining,limits:budget.limits,pro:budget.pro,adminPro:budget.adminPro,model:chosenModel===PRO_MODEL?'pro':'free'});
+  return res.json({kind,image:b.toString('base64'),synced,turn:{...turn,seq},readOnly,remaining,limits:budget.limits,pro:budget.pro,adminPro:budget.adminPro,model:chosenModel===PRO_MODEL?'pro':'free'});
  }catch(e){
   console.warn('LiamGPT request failed',e?.name||'Error');
   if(reservation&&!committed){
