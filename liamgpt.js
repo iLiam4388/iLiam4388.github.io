@@ -57,7 +57,7 @@ $('toggle-history').onclick=()=>setSidebar($('toggle-history').getAttribute('ari
 function usagePlaceholder(signedIn,failed){return !signedIn?'Sign in to see your usage.':failed?'Usage temporarily unavailable.':'Checking usage…';}
 function validUsage(s){return ['text','image'].every(k=>Number.isFinite(s?.remaining?.[k])&&Number.isFinite(s?.limits?.[k]));}
 function renderUsage(){$('quota').replaceChildren();$('quota-note').hidden=!remaining;if(!remaining){$('quota').textContent=usagePlaceholder(!!user,usageFailed);return;}for(const [k,max,label] of [['text',limits.text,'Messages'],['image',limits.image,'Images']]){const row=document.createElement('div');row.className='usage-row';row.textContent=label+': '+remaining[k]+' / '+max+' available';const meter=document.createElement('div'),fill=document.createElement('span');meter.className='meter';fill.style.width=Math.max(0,Math.min(100,remaining[k]/Math.max(1,max)*100))+'%';meter.append(fill);row.append(meter);$('quota').append(row);}}
-function update(){const c=selected();$('retry').hidden=!retry||retry.chatId!==active||retry.mode!==mode||retry.prompt!==$('prompt').value.trim();$('retry').disabled=busy||!ready||!loaded||(mode==='auto'?(remaining?.text===0&&remaining?.image===0):remaining?.[mode]===0);$('model-select').disabled=!user||!loaded||busy||billingBusy;$('upgrade-pro').disabled=billingBusy||!!user&&!accessKnown;syncModelUI();$('send').disabled=!ready||!loaded||!c||busy||(mode==='auto'?(remaining?.text===0&&remaining?.image===0):remaining?.[mode]===0);$('new-chat').disabled=!user||!loaded||busy;$('delete-chat').disabled=!c||busy||!loaded;$('rename-chat').disabled=!c||busy||!loaded;$('memory-chat').disabled=!c||busy||!loaded;$('auto-mode').disabled=busy;$('char-count').textContent=$('prompt').value.length+' / 1000';$('text-mode').disabled=busy;$('image-mode').disabled=busy;$('prompt').disabled=!user||busy||!loaded;renderUsage();}
+function update(){const c=selected(),readOnly=c?.readOnly===true;$('read-only-note').hidden=!readOnly;$('retry').hidden=readOnly||!retry||retry.chatId!==active||retry.mode!==mode||retry.prompt!==$('prompt').value.trim();$('retry').disabled=readOnly||busy||!ready||!loaded||(mode==='auto'?(remaining?.text===0&&remaining?.image===0):remaining?.[mode]===0);$('model-select').disabled=!user||!loaded||busy||billingBusy;$('upgrade-pro').disabled=billingBusy||!!user&&!accessKnown;syncModelUI();$('send').disabled=readOnly||!ready||!loaded||!c||busy||(mode==='auto'?(remaining?.text===0&&remaining?.image===0):remaining?.[mode]===0);$('new-chat').disabled=!user||!loaded||busy;$('delete-chat').disabled=!c||busy||!loaded;$('rename-chat').disabled=!c||busy||!loaded;$('memory-chat').disabled=!c||busy||!loaded;$('auto-mode').disabled=busy;$('char-count').textContent=$('prompt').value.length+' / 1000';$('text-mode').disabled=busy;$('image-mode').disabled=busy;$('prompt').disabled=readOnly||!user||busy||!loaded;renderUsage();}
 function textContent(el,value){const pieces=value.split(/(```[\s\S]*?```)/g);for(const piece of pieces){if(piece.startsWith('```')&&piece.endsWith('```')){const p=document.createElement('pre');p.textContent=piece.slice(3,-3).replace(/^[a-zA-Z0-9_+-]+\n/,'');el.append(p);}else{const lines=piece.split(/(\*\*[^*]+\*\*)/g);for(const part of lines){if(part.startsWith('**')&&part.endsWith('**')){const b=document.createElement('strong');b.textContent=part.slice(2,-2);el.append(b);}else el.append(document.createTextNode(part));}}}}
 function labelAction(el,name,text){label(el,name,text);}
 async function verifiedImage(blob){
@@ -86,7 +86,7 @@ async function api(account,path,body){
   try{
    const res=await fetch(url,{method:read?'GET':'POST',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(read?90000:180000)});
    const data=await res.json().catch(()=>null);
-   if(!res.ok||!data){const e=Error(data?.error||'Server HTTP '+res.status);e.remaining=data?.remaining;e.transient=[408,429,502,503,504].includes(res.status)||(!data&&res.ok);throw e;}
+   if(!res.ok||!data){const e=Error(data?.error||'Server HTTP '+res.status);e.remaining=data?.remaining;e.readOnly=data?.readOnly===true;e.transient=[408,429,502,503,504].includes(res.status)||(!data&&res.ok);throw e;}
    return data;
   }catch(e){
    if(!read||attempt===2||!(e.transient||e.name==='TimeoutError'||e.name==='TypeError'||e.name==='AbortError'))throw e;
@@ -252,7 +252,7 @@ $('form').onsubmit=async e=>{
   if(r.kind==='image')answer.image=await imageFromResponse(r.image);
   if(id!==epoch)return;
   let localSave;
-  if(c.messages.length/2===r.turn.seq){if(!c.messages.length&&c.title==='New conversation')c.title=prompt.slice(0,80);c.messages.push({role:'user',text:r.turn.prompt},answer);c.count=r.turn.seq+1;localSave=cacheChat(c);}
+  if(c.messages.length/2===r.turn.seq){if(!c.messages.length&&c.title==='New conversation')c.title=prompt.slice(0,80);c.messages.push({role:'user',text:r.turn.prompt},answer);c.count=r.turn.seq+1;if(r.readOnly===true)c.readOnly=true;localSave=cacheChat(c);}
   else{const fresh=await loadCloud(account,c.id);if(id!==epoch)return;const m=fresh.messages[r.turn.seq*2+1];if(m&&answer.image)m.image=answer.image;localSave=install(fresh);}
   const savedLocally=r.kind==='image'?await localSave:false;
   if(id!==epoch)return;
@@ -265,6 +265,7 @@ $('form').onsubmit=async e=>{
  }catch(e){
   if(id!==epoch)return;
   if(e.remaining)remaining=e.remaining;
+  if(e.readOnly){c.readOnly=true;retry=null;cacheChat(c);$('status').textContent='';return;}
   // A timeout or malformed response might arrive after a turn has committed.
   // Check cloud history before enabling a retry so it cannot duplicate a saved image.
   let recovered=false,changed=false;
