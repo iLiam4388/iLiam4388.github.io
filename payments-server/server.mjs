@@ -1,6 +1,7 @@
+import {syncImageBytes,writeTurnImage,readTurnImage} from './ai-firestore-images.mjs';
 import {shouldLockChat} from './ai-chat-lock.mjs';
 import {authorizedTarget,createRetentionRunner,purgeOlderMessages,retainPosts} from './community-retention-core.mjs';
-import {S3Client,PutObjectCommand,GetObjectCommand,DeleteObjectsCommand,ListObjectsV2Command} from '@aws-sdk/client-s3';
+import {S3Client,GetObjectCommand,DeleteObjectsCommand,ListObjectsV2Command} from '@aws-sdk/client-s3';
 import express from 'express';
 import Stripe from 'stripe';
 import {initializeApp,cert} from 'firebase-admin/app';
@@ -232,18 +233,24 @@ const imageKey=(uid,id,seq)=>imagePrefix(uid,id)+aiTurnId(seq)+'.jpg';
 app.get('/ai-test/image/:id/:seq',aiUser,async(req,res)=>{
  const {id,seq}=req.params,n=Number(seq);
  if(!aiId(id)||!/^\d{1,10}$/.test(seq)||!Number.isSafeInteger(n))return res.sendStatus(400);
- if(!r2Ready())return res.sendStatus(503);
- try{const ref=aiChats(req.uid).doc(id),chat=await ref.get(),turn=await ref.collection('turns').doc(aiTurnId(n)).get();
+ try{
+ const ref=aiChats(req.uid).doc(id),turnRef=ref.collection('turns').doc(aiTurnId(n));
+ const [chat,turn]=await Promise.all([ref.get(),turnRef.get()]);
  if(!chat.exists||chat.data().deleted||turn.data()?.kind!=='image')return res.sendStatus(404);
- const obj=await r2().send(new GetObjectCommand({Bucket:process.env.R2_BUCKET,Key:imageKey(req.uid,id,n)}));
- res.set({'Content-Type':'image/jpeg','Cache-Control':'private, no-store'}).send(Buffer.from(await obj.Body.transformToByteArray()));
+ let bytes=await readTurnImage(turnRef);
+ if(!bytes&&r2Ready()){
+  const obj=await r2().send(new GetObjectCommand({Bucket:process.env.R2_BUCKET,Key:imageKey(req.uid,id,n)}));
+  bytes=Buffer.from(await obj.Body.transformToByteArray());
+ }
+ if(!bytes)return res.sendStatus(404);
+ return res.set({'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}).send(bytes);
  }catch(e){res.sendStatus(e.name==='NoSuchKey'?404:503);}
 });
 function aiTurn(d){
  if(!d||typeof d.prompt!=='string'||!d.prompt.trim()||d.prompt.length>4000||typeof d.answer!=='string'||!d.answer.trim()||d.answer.length>80000)throw Error('Invalid conversation turn');
  return {prompt:d.prompt,answer:d.answer,kind:d.kind==='image'?'image':'text',at:Number.isFinite(d.at)?d.at:Date.now(),...(d.kind==='image'&&typeof d.imagePrompt==='string'?{imagePrompt:d.imagePrompt.slice(0,1600)}:{})};
 }
-async function aiSaveTurn(ref,turn,expected,reservation,{uid,day,budget}){
+async function aiSaveTurn(ref,turn,expected,reservation,{uid,day,budget,imageBytes}){
  return db.runTransaction(async tx=>{
   const snap=await tx.get(ref),d=snap.data();
   if(!snap.exists||d.deleted)throw Error('Conversation deleted');
@@ -260,7 +267,9 @@ async function aiSaveTurn(ref,turn,expected,reservation,{uid,day,budget}){
   }
   const n=d.count||0;
   if(n!==expected)throw Error('Conversation changed on another device');
-  tx.create(ref.collection('turns').doc(aiTurnId(n)),{...turn,seq:n});
+  const turnRef=ref.collection('turns').doc(aiTurnId(n));
+  tx.create(turnRef,{...turn,seq:n});
+  if(imageBytes)writeTurnImage(tx,turnRef,imageBytes);
   tx.update(ref,{count:n+1,localImport:false,...(readOnly?{readOnly:true}:{}),updatedAt:FieldValue.serverTimestamp(),...(n===0&&d.title==='New conversation'?{title:aiTitle(turn.prompt)}:{})});
   return {seq:n,readOnly};
  });
@@ -399,14 +408,12 @@ app.post('/ai-test/generate',aiUser,async(req,res)=>{
    if (/^(?:this|that|it)\s+is\s+not\s+(?:the|a)\s+test\s+uid[.!\s]*$/i.test(clean) && !/\b(?:uid|test)\b/i.test(prompt)) throw Object.assign(Error('The model returned an unrelated internal message. Please retry.'),{publicMessage:true});
    const visible=safeChatAnswer(clean,mode)+(choice.finish_reason==='length'?'\n\n[Response reached its length limit.]':'');return await finish(visible,{text:visible,limited:choice.finish_reason==='length'});
   }
-  const b=decodeGeneratedImage(data?.result?.image);
-  // Store the validated turn before using its sequence for R2, avoiding writes to a
-  // conflicting turn when a different device has already changed the conversation.
+  const b=syncImageBytes(decodeGeneratedImage(data?.result?.image));
+  // Save the private image with the turn. Either the image, turn and credit commit
+  // together, or none of them do.
   const turn={...aiTurn({prompt:prompt.trim(),answer:'Generated image',kind,at:Date.now(),imagePrompt}),imageVerified:true};
-  const {seq,readOnly}=await aiSaveTurn(ref,turn,context.count,reservation,{uid:req.uid,day,budget});committed=true;
-  let synced=false;
-  if(r2Ready())try{await r2().send(new PutObjectCommand({Bucket:process.env.R2_BUCKET,Key:imageKey(req.uid,chatId,seq),Body:b,ContentType:'image/jpeg'}),{abortSignal:AbortSignal.timeout(12000)});synced=true;}catch(e){console.warn('Image sync upload failed',e.name);}
-  return res.json({kind,image:b.toString('base64'),synced,turn:{...turn,seq},readOnly,remaining,limits:budget.limits,pro:budget.pro,adminPro:budget.adminPro,model:chosenModel===PRO_MODEL?'pro':'free'});
+  const {seq,readOnly}=await aiSaveTurn(ref,turn,context.count,reservation,{uid:req.uid,day,budget,imageBytes:b});committed=true;
+  return res.json({kind,image:b.toString('base64'),synced:true,turn:{...turn,seq},readOnly,remaining,limits:budget.limits,pro:budget.pro,adminPro:budget.adminPro,model:chosenModel===PRO_MODEL?'pro':'free'});
  }catch(e){
   console.warn('LiamGPT request failed',e?.name||'Error');
   if(reservation&&!committed){
