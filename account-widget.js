@@ -30,7 +30,7 @@ if(mount){
   document.body.append(overlay);
   const $=id=>overlay.querySelector("#"+id);
   let mode="login",user=null,profile=null,creating=false;
-  const communityStyle=/\/(?:index\.html)?$/i.test(location.pathname);
+  const communityStyle=/\/(?:index\.html|liamgpt\.html)?$/i.test(location.pathname);
   if(communityStyle){
     const tabs=overlay.querySelector(".login-tabs"),hint=overlay.querySelector(".login-hint");tabs.after(hint);
     $("iliam-login-tab").textContent="LOG IN";$("iliam-signup-tab").textContent="SIGN UP";
