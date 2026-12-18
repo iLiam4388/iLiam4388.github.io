@@ -17,38 +17,28 @@ if(mount){
   overlay.id="iliam-login-overlay";overlay.hidden=true;
   overlay.innerHTML=[
     '<div class="login-card" role="dialog" aria-modal="true" aria-labelledby="iliam-login-title">',
-    '<div class="login-head"><h2 id="iliam-login-title">Sign in to iLiam</h2><button class="login-close" id="iliam-login-close" type="button" aria-label="Close">✕</button></div>',
-    '<p class="login-hint">Use your iLiam Community username and password. This is the same account.</p>',
-    '<div class="login-tabs"><button type="button" class="login-tab active" id="iliam-login-tab">Log in</button><button type="button" class="login-tab" id="iliam-signup-tab">Sign up</button></div>',
-    '<form id="iliam-login-form"><label for="iliam-login-username">Username</label><input id="iliam-login-username" autocomplete="username" maxlength="20" required>',
-    '<div id="iliam-signup-nickname" hidden><label for="iliam-login-nickname">Display name</label><input id="iliam-login-nickname" maxlength="24" autocomplete="nickname"></div>',
-    '<label for="iliam-login-password">Password</label><input id="iliam-login-password" type="password" autocomplete="current-password" minlength="6" required>',
-    '<div id="iliam-signup-confirm" hidden><label for="iliam-login-confirm">Confirm password</label><input id="iliam-login-confirm" type="password" autocomplete="new-password"></div>',
-    '<button class="login-submit" id="iliam-login-submit" type="submit">Log in</button></form>',
+    '<div class="login-head"><h2 id="iliam-login-title">Sign in to iLiam</h2></div>',
+    '<div class="login-tabs"><button type="button" class="login-tab active" id="iliam-login-tab">LOG IN</button><button type="button" class="login-tab" id="iliam-signup-tab">SIGN UP</button></div>',
+    '<p class="login-hint">Log in with your existing username and password.</p>',
+    '<form id="iliam-login-form"><label for="iliam-login-username">Username</label><input id="iliam-login-username" autocomplete="username" maxlength="20" placeholder="Example: geometryking" required>',
+    '<div id="iliam-signup-nickname" hidden><label for="iliam-login-nickname">Public nickname</label><input id="iliam-login-nickname" maxlength="24" autocomplete="nickname" placeholder="Example: Liam"></div>',
+    '<label for="iliam-login-password">Password</label><input id="iliam-login-password" type="password" autocomplete="current-password" minlength="6" maxlength="72" placeholder="Password" required>',
+    '<div id="iliam-signup-confirm" hidden><label for="iliam-login-confirm">Confirm password</label><input id="iliam-login-confirm" type="password" autocomplete="new-password" minlength="6" maxlength="72" placeholder="Type the password again"></div>',
+    '<button class="login-submit" id="iliam-login-submit" type="submit">LOG IN</button></form>',
     '<p class="login-error" id="iliam-login-error" role="alert"></p></div>'
   ].join("");
   document.body.append(overlay);
   const $=id=>overlay.querySelector("#"+id);
   let mode="login",user=null,profile=null,creating=false;
-  const homePage=/\/(?:index\.html)?$/i.test(location.pathname);
-  const communityStyle=/\/(?:index\.html|liamgpt\.html)?$/i.test(location.pathname);
-  if(communityStyle){
-    const tabs=overlay.querySelector(".login-tabs"),hint=overlay.querySelector(".login-hint");tabs.after(hint);
-    $("iliam-login-tab").textContent="LOG IN";$("iliam-signup-tab").textContent="SIGN UP";
-    $("iliam-login-username").placeholder="Example: geometryking";$("iliam-login-nickname").placeholder="Example: Liam";
-    $("iliam-signup-nickname").querySelector("label").textContent="Public nickname";
-    $("iliam-login-password").placeholder="Password";$("iliam-login-confirm").placeholder="Type the password again";
-    $("iliam-login-password").maxLength=72;$("iliam-login-confirm").maxLength=72;$("iliam-login-confirm").minLength=6;
-  }
   function setMode(next){
     mode=next;const signup=next==="signup";
     $("iliam-signup-nickname").hidden=!signup;
     $("iliam-signup-confirm").hidden=!signup;
     $("iliam-login-tab").classList.toggle("active",!signup);
     $("iliam-signup-tab").classList.toggle("active",signup);
-    $("iliam-login-title").textContent=signup?(communityStyle?"Create your iLiam account":"Create an iLiam account"):"Sign in to iLiam";
-    $("iliam-login-submit").textContent=communityStyle?(signup?"SIGN UP":"LOG IN"):(signup?"Create account":"Log in");
-    if(communityStyle)overlay.querySelector(".login-hint").textContent=signup?"Choose a new username and password. If that username already has an account, use Log In instead.":"Log in with your existing username and password.";
+    $("iliam-login-title").textContent=signup?"Create your iLiam account":"Sign in to iLiam";
+    $("iliam-login-submit").textContent=signup?"SIGN UP":"LOG IN";
+    overlay.querySelector(".login-hint").textContent=signup?"Choose a new username and password. If that username already has an account, use Log In instead.":"Log in with your existing username and password.";
     $("iliam-login-password").autocomplete=signup?"new-password":"current-password";
     $("iliam-login-error").textContent="";
   }
@@ -66,10 +56,7 @@ if(mount){
     if(profile)menu.hidden=!menu.hidden;
     else open();
   };
-  $("iliam-login-close").onclick=close;
   document.getElementById("login")?.addEventListener("click",e=>{if(!user){e.preventDefault();open();}});
-  overlay.onclick=e=>{if(e.target===overlay&&!homePage)close();};
-  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!overlay.hidden&&!homePage)close();});
   $("iliam-login-tab").onclick=()=>setMode("login");
   $("iliam-signup-tab").onclick=()=>setMode("signup");
   mount.querySelector("#iliam-account-signout").onclick=async()=>{menu.hidden=true;await signOut(auth);};
@@ -81,7 +68,7 @@ if(mount){
       profile=snap.exists()?snap.data():null;
       refreshButton();
       if(profile)close();
-      else {setMode("signup");open();$("iliam-login-username").value=(current.email||"").split("@")[0];$("iliam-login-error").textContent="Finish setting up your account: enter your display name and password.";}
+      else {setMode("signup");open();$("iliam-login-username").value=(current.email||"").split("@")[0];$("iliam-login-error").textContent="Finish setting up your account: enter your public nickname and password.";}
     }catch(e){$("iliam-login-error").textContent="Could not load profile: "+e.message;refreshButton();}
   }
   onAuthStateChanged(auth,async current=>{
@@ -98,7 +85,7 @@ if(mount){
     if(username.length<3){error.textContent="Username must have at least three characters.";return;}
     if(password.length<6){error.textContent="Password must have at least six characters.";return;}
     if(mode==="signup"&&(!nickname||password!==$("iliam-login-confirm").value)){
-      error.textContent="Enter a display name and matching passwords.";return;
+      error.textContent="Enter a public nickname and matching passwords.";return;
     }
     submit.disabled=true;
     try{

@@ -102,6 +102,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 <link rel="stylesheet" href="nav-badges.css?v=1">
 <link rel="stylesheet" href="community-media.css?v=11">
 <style>.profile-link,.profile-summary,.public-profile-summary{flex-wrap:wrap;max-width:100%;box-sizing:border-box}.profile-summary .avatar,.public-profile-summary .avatar{flex-shrink:0}.profile-summary>div,.public-profile-summary>div{min-width:0;overflow-wrap:anywhere}.profile-link .lc-owner-tag,.profile-summary .lc-owner-tag,.public-profile-summary .lc-owner-tag{flex:none;align-self:center}.public-profile-summary .admin-badge{flex:none}</style>
+<link rel="stylesheet" href="/account-widget.css?v=20261218-unified-signin-1">
 </head>
 <body>
 <h1 data-nav-badge-page="community" class="page-title">COMMUNITY</h1>
@@ -152,13 +153,13 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 <footer class="footer">© <span data-copyright-year>2026</span> iLiam</footer>
 
 <div class="modal" id="authModal">
-<div class="modal-card">
-<div class="modal-head"><h2 id="authTitle">Sign in to iLiam</h2></div>
-<div class="auth-tabs">
-<button class="small-btn auth-tab active" id="loginTab" type="button">LOG IN</button>
-<button class="small-btn auth-tab" id="signupTab" type="button">SIGN UP</button>
+<div class="modal-card login-card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+<div class="modal-head login-head"><h2 id="authTitle">Sign in to iLiam</h2></div>
+<div class="auth-tabs login-tabs">
+<button class="small-btn auth-tab login-tab active" id="loginTab" type="button">LOG IN</button>
+<button class="small-btn auth-tab login-tab" id="signupTab" type="button">SIGN UP</button>
 </div>
-<p class="hint" id="authHint">Log in with your existing username and password.</p>
+<p class="hint login-hint" id="authHint">Log in with your existing username and password.</p>
 <label for="authUsernameInput">Username</label>
 <input id="authUsernameInput" maxlength="20" autocomplete="username" placeholder="Example: geometryking">
 <div class="auth-only" id="signupNicknameRow" hidden>
@@ -171,8 +172,8 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 <label for="authConfirmPasswordInput">Confirm password</label>
 <input id="authConfirmPasswordInput" type="password" minlength="6" maxlength="72" autocomplete="new-password" placeholder="Type the password again">
 </div>
-<button class="post-btn" id="authSubmitButton" type="button">LOG IN</button>
-<p class="hint" id="authError"></p>
+<button class="post-btn login-submit" id="authSubmitButton" type="button">LOG IN</button>
+<p class="hint login-error" id="authError" role="alert"></p>
 </div>
 </div>
 

@@ -175,19 +175,15 @@ body{
 
 </style>
 <link rel="stylesheet" href="reviews.css?v=classic-3">
-<link rel="stylesheet" href="account-widget.css?v=20261207-2">
+<link rel="stylesheet" href="account-widget.css?v=20261218-unified-signin-1">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="nav-badges.css?v=1">
-<link rel="stylesheet" href="/account-widget-classic.css?v=1">
 <style>
-#iliam-login-overlay .login-close{display:none}
-
 /* iLiam homepage button motion */
 .nav a,
 .review-btn,
 #iliam-reviews button,
-#iliam-account button,
-#iliam-login-overlay button{
+#iliam-account button{
   transition:translate .20s cubic-bezier(.2,.75,.25,1),
              scale .20s cubic-bezier(.2,.75,.25,1),
              box-shadow .20s ease, filter .20s ease,
@@ -205,8 +201,7 @@ body{
 
   .review-btn:hover:not(:disabled),
   #iliam-reviews button:hover:not(:disabled),
-  #iliam-account button:hover:not(:disabled),
-  #iliam-login-overlay button:hover:not(:disabled){
+  #iliam-account button:hover:not(:disabled){
     translate:0 -2px;
     scale:1.025;
     filter:brightness(1.09);
@@ -216,8 +211,7 @@ body{
 .nav a:active,
 .review-btn:active:not(:disabled),
 #iliam-reviews button:active:not(:disabled),
-#iliam-account button:active:not(:disabled),
-#iliam-login-overlay button:active:not(:disabled){
+#iliam-account button:active:not(:disabled){
   translate:0 1px;
   scale:.94;
   filter:brightness(.93);
@@ -227,8 +221,7 @@ body{
 .nav a:focus-visible,
 .review-btn:focus-visible,
 #iliam-reviews button:focus-visible,
-#iliam-account button:focus-visible,
-#iliam-login-overlay button:focus-visible{
+#iliam-account button:focus-visible{
   outline:3px solid #00ffff;
   outline-offset:4px;
 }
@@ -237,8 +230,7 @@ body{
   .nav a,
   .review-btn,
   #iliam-reviews button,
-  #iliam-account button,
-  #iliam-login-overlay button{
+  #iliam-account button{
     transition:none;
     translate:none !important;
     scale:none !important;
@@ -310,7 +302,7 @@ body{
 
 <footer class="footer">© <span data-copyright-year>2026</span> iLiam</footer>
 <script type="module" src="nav-badges.js?v=24"></script>
-<script type="module" src="account-widget.js?v=20261208-1"></script>
+<script type="module" src="account-widget.js?v=20261218-unified-signin-1"></script>
 <script type="module" src="reviews.js?v=classic-3"></script>
 <script type="module" src="site-notifications.js?v=21"></script>
 <script type="module" src="iliam-sitewide-calls.js?v=1"></script>
