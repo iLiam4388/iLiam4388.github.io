@@ -30,7 +30,8 @@ if(mount){
   document.body.append(overlay);
   const $=id=>overlay.querySelector("#"+id);
   let mode="login",user=null,profile=null,creating=false;
-  const communityStyle=/\/(?:index\.html)?$/i.test(location.pathname);
+  const homePage=/\/(?:index\.html)?$/i.test(location.pathname);
+  const communityStyle=/\/(?:index\.html|liamgpt\.html)?$/i.test(location.pathname);
   if(communityStyle){
     const tabs=overlay.querySelector(".login-tabs"),hint=overlay.querySelector(".login-hint");tabs.after(hint);
     $("iliam-login-tab").textContent="LOG IN";$("iliam-signup-tab").textContent="SIGN UP";
@@ -67,8 +68,8 @@ if(mount){
   };
   $("iliam-login-close").onclick=close;
   document.getElementById("login")?.addEventListener("click",e=>{if(!user){e.preventDefault();open();}});
-  overlay.onclick=e=>{if(e.target===overlay&&!communityStyle)close();};
-  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!overlay.hidden&&!communityStyle)close();});
+  overlay.onclick=e=>{if(e.target===overlay&&!homePage)close();};
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!overlay.hidden&&!homePage)close();});
   $("iliam-login-tab").onclick=()=>setMode("login");
   $("iliam-signup-tab").onclick=()=>setMode("signup");
   mount.querySelector("#iliam-account-signout").onclick=async()=>{menu.hidden=true;await signOut(auth);};
