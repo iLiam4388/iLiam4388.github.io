@@ -39,44 +39,47 @@
         all: initial;
         display: block;
         box-sizing: border-box;
-        width: 100%;
-        max-width: 100%;
+        position: fixed;
+        inset: var(--iliam-seasonal-top, 0px) 0 auto;
+        height: 0;
+        z-index: 100;
         pointer-events: none;
       }
       .seasonal-ribbon {
-        box-sizing: border-box;
         display: grid;
         grid-template-columns: min(31%, clamp(96px, 20vw, 160px)) minmax(0, 1fr) min(31%, clamp(96px, 20vw, 160px));
-        align-items: center;
-        min-height: 64px;
-        background: radial-gradient(ellipse at 50% 0%, #214438 0%, #112b29 56%, #0b1922 100%);
-        border-bottom: 1px solid #d9b76b;
-        color: #fff5db;
-        overflow: hidden;
+        align-items: start;
+        height: 0;
+        overflow: visible;
         text-align: center;
+        pointer-events: none;
       }
       .ornament {
         display: block;
-        align-self: start;
         width: 100%;
         height: auto;
         overflow: visible;
+        filter: drop-shadow(0 2px 3px #0009);
       }
       .label {
-        font: 700 clamp(16px, 2.4vw, 27px)/1.18 Georgia, "Times New Roman", serif;
+        box-sizing: border-box;
+        justify-self: center;
+        width: max-content;
+        max-width: 100%;
+        font: 700 clamp(14px, 2.6vw, 17px)/1.3 Georgia, "Times New Roman", serif;
         letter-spacing: .025em;
         margin: 0;
-        padding: 5px 2px;
-        text-wrap: balance;
+        padding: 4px 8px;
         overflow-wrap: anywhere;
         color: #fff5db;
-      }
-      @media (max-width: 480px) {
-        .label { font-size: clamp(15px, 4.3vw, 20px); }
+        background: #173a30;
+        border: 1px solid #d9b76b;
+        border-top: 0;
+        border-radius: 0 0 10px 10px;
+        box-shadow: 0 2px 6px #0005;
       }
       @media (forced-colors: active) {
-        .seasonal-ribbon { background: Canvas; border-color: CanvasText; }
-        .label { color: CanvasText; }
+        .label { background: Canvas; color: CanvasText; border-color: CanvasText; }
         .ornament { forced-color-adjust: none; }
       }
       @media print { :host { display: none; } }
@@ -161,7 +164,36 @@
         </g>
       </svg>
     </div>`;
-  // One small, non-sticky strip, entirely isolated from the site's styles and controls.
-  document.body.prepend(host);
+  // Like the Hanukkah trim, this fixed overlay never consumes layout space.
+  // Keep it beneath the sticky Games navigation and the Other page's menu
+  // when those controls occupy the top of the viewport.
+  const page = window.location.pathname.split("/").pop();
+  const topControls = page === "games.html" ? document.querySelector("header")
+    : page === "other.html" ? document.querySelector(".hidden-menu") : null;
+  document.body.append(host);
+  if (topControls) {
+    const positionTrim = () => {
+      const bottom = Math.max(0, topControls.getBoundingClientRect().bottom);
+      host.style.setProperty("--iliam-seasonal-top", Math.ceil(bottom) + "px");
+    };
+    positionTrim();
+    window.addEventListener("resize", positionTrim, { passive: true });
+    if (typeof ResizeObserver === "function") {
+      const observer = new ResizeObserver(positionTrim);
+      observer.observe(topControls);
+    }
+    if (page === "other.html") {
+      // Coalesce scroll events; the trim returns to the top when the menu scrolls away.
+      let framePending = false;
+      window.addEventListener("scroll", () => {
+        if (framePending) return;
+        framePending = true;
+        window.requestAnimationFrame(() => {
+          framePending = false;
+          positionTrim();
+        });
+      }, { passive: true });
+    }
+  }
 })();
 // END CHATGPT-MANAGED SEASONAL DECORATION — Christmas 2026
