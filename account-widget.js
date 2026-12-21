@@ -1,6 +1,6 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
-import {getFirestore,doc,getDoc,setDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
+import {getFirestore,doc,getDoc,getDocFromServer,setDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
 
 let mount=document.getElementById("iliam-account");
@@ -8,6 +8,13 @@ const floating=!mount;
 if(!mount){mount=document.createElement("div");mount.id="iliam-account";mount.className="account-floating";document.body.append(mount);}
 if(mount){
   const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+  const lithiumDialog=document.getElementById("lithium-test");
+  const lithiumPopup=lithiumDialog?import("./lithium-test.mjs?v=1").then(({bindLithiumTest})=>bindLithiumTest(lithiumDialog,{
+    read: async uid=>(await getDocFromServer(doc(db,"lithiumTestDismissals",uid))).exists(),
+    save: uid=>setDoc(doc(db,"lithiumTestDismissals",uid),{dismissedAt:serverTimestamp()}),
+    currentUid: ()=>auth.currentUser?.uid
+  })).catch(()=>null):null;
+
   const profileSvg='<svg aria-hidden="true" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.14em;flex:none"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>';
   mount.innerHTML='<button class="account-button" type="button" id="iliam-account-toggle">'+profileSvg+' Sign in</button><div class="account-panel" id="iliam-account-panel" hidden><p id="iliam-account-label"></p><a href="/community.html">Open Community profile</a><p></p><button id="iliam-account-signout" type="button">Sign out</button></div>';
   const button=mount.querySelector("#iliam-account-toggle");
@@ -67,12 +74,13 @@ if(mount){
       if(auth.currentUser?.uid!==current.uid)return;
       profile=snap.exists()?snap.data():null;
       refreshButton();
-      if(profile)close();
+      if(profile){close();if(lithiumPopup)void lithiumPopup.then(popup=>popup?.showFor(current.uid));}
       else {setMode("signup");open();$("iliam-login-username").value=(current.email||"").split("@")[0];$("iliam-login-error").textContent="Finish setting up your account: enter your public nickname and password.";}
     }catch(e){$("iliam-login-error").textContent="Could not load profile: "+e.message;refreshButton();}
   }
   onAuthStateChanged(auth,async current=>{
     user=current;profile=null;refreshButton();
+    if(lithiumPopup)void lithiumPopup.then(popup=>popup?.reset());
     if(!current){setMode("login");open();}
     else if(!creating)await loadProfile(current);
   });

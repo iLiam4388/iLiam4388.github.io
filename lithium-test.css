@@ -1,0 +1,19 @@
+#lithium-test { color: #f0f4ff; background: #131828; border: 1px solid #537c9a;
+  border-radius: 16px; padding: clamp(16px, 4vw, 26px); width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem); box-sizing: border-box; box-shadow: 0 12px 60px #000a; }
+#lithium-test::backdrop { background: #050915ba; }
+.lithium-test-art { display: grid; grid-template-columns: 1fr 2.5fr; gap: 12px; align-items: center;
+  padding: 10px; border-radius: 12px; background: #1c263c; }
+.lithium-test-art img { display: block; max-width: 100%; height: auto; }
+#lithium-test h2 { margin: 16px 0 0; color: #a6f7fb; }
+#lithium-test p { line-height: 1.45; }
+.lithium-test-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+#lithium-test button, #lithium-test a { box-sizing: border-box; font: inherit; font-weight: bold;
+  cursor: pointer; color: inherit; border: 1px solid #6995ae; background: #25334a; border-radius: 8px;
+  padding: 10px 14px; text-decoration: none; display: inline-flex; min-height: 44px; align-items: center; }
+#lithium-test [data-lithium-open] { background: #a6f7fb; color: #142536; }
+#lithium-test [data-lithium-dismiss] { margin-top: 8px; padding-inline: 0; border-color: transparent;
+  background: transparent; color: #b6cde0; text-decoration: underline; }
+#lithium-test button:disabled { opacity: .65; cursor: wait; }
+#lithium-test :focus-visible { outline: 2px solid #ffdb91; outline-offset: 3px; }
+#lithium-test [data-lithium-status]:empty { display: none; }
