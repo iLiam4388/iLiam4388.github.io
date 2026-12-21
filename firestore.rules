@@ -340,6 +340,15 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Durable, private dismissal of the homepage Liam Lithium test invitation.
+    match /lithiumTestDismissals/{uid} {
+      allow get: if isSelf(uid);
+      allow create, update: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['dismissedAt'])
+        && request.resource.data.keys().hasAll(['dismissedAt'])
+        && request.resource.data.dismissedAt == request.time;
+    }
+
     match /announcements/{announcementId} {
       // Sitewide announcements appear to visitors before login.
       allow read: if true;

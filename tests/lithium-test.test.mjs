@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {bindLithiumTest} from '../lithium-test.mjs';
+import {readFileSync} from 'node:fs';
+
+function session(data, {read, save}={}) {
+  const controls = Object.fromEntries(['later','open','dismiss','status'].map(name=>[name,{
+    addEventListener(type, fn) { this[type]=fn; }
+  }]));
+  let uid='owner';
+  const dialog = {
+    open: false, querySelector(selector){return controls[selector.slice(14,-1)];},
+    showModal(){this.open=true;}, close(){this.open=false;}, addEventListener(type, fn){this[type]=fn;}
+  };
+  const controller=bindLithiumTest(dialog,{
+    read: read ?? (async id=>data.has(id)), save: save ?? (async id=>data.add(id)), currentUid:()=>uid
+  });
+  return {dialog, controls, ...controller, setUser(next){uid=next;controller.reset();}};
+}
+test('Later and launch are temporary and never write a preference',async()=>{
+  const data=new Set();
+  for(const action of ['later','open']){
+    const s=session(data);
+    await s.showFor('owner');assert.equal(s.dialog.open,true);
+    s.controls[action].click();assert.equal(s.dialog.open,false);
+    await s.showFor('owner');assert.equal(s.dialog.open,false);
+  }
+  const fresh=session(data);
+  await fresh.showFor('owner');assert.equal(fresh.dialog.open,true);
+  assert.equal(data.size,0);
+});
+test('Permanent dismissal is respected in a fresh browser for only the same account',async()=>{
+  const data=new Set(), s=session(data);
+  await s.showFor('owner');
+  await s.controls.dismiss.click();assert.equal(s.dialog.open,false);
+  const fresh=session(data);
+  await fresh.showFor('owner');assert.equal(fresh.dialog.open,false);
+  fresh.setUser('different');await fresh.showFor('different');assert.equal(fresh.dialog.open,true);
+});
+test('Failed Firebase save does not claim success; signed-out session does not show',async()=>{
+  const s=session(new Set(),{save:async()=>{throw Error('offline')}});
+  await s.showFor('owner');await s.controls.dismiss.click();
+  assert.equal(s.dialog.open,true);assert.match(s.controls.status.textContent,/Could not save/);
+  s.setUser(null);await s.showFor('owner');assert.equal(s.dialog.open,false);
+});
+test('An async read for the previous account cannot reopen the popup',async()=>{
+  let complete;
+  const s=session(new Set(),{read:()=>new Promise(resolve=>{complete=resolve})});
+  const pending=s.showFor('owner');s.setUser('other');complete(false);
+  await pending;assert.equal(s.dialog.open,false);
+});
+test('Homepage wiring and private owner-only marker schema',()=>{
+  const rules=readFileSync(new URL('../firestore.rules',import.meta.url),'utf8');
+  assert.match(rules,/match \/lithiumTestDismissals\/\{uid\} \{\s*allow get: if isSelf\(uid\);\s*allow create, update: if isSelf\(uid\)/);
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  assert.match(html,/data-lithium-open href="https:\/\/liam-lithium\.liam-lithium-app\.workers\.dev\//);
+  for(const name of ['images/liam-lithium-logo.svg','stock-safe/mountains.svg']) assert.ok(readFileSync(new URL('../'+name,import.meta.url)).length);
+});
