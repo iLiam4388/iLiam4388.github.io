@@ -54,5 +54,11 @@ test('Homepage wiring and private owner-only marker schema',()=>{
   assert.match(rules,/match \/lithiumTestDismissals\/\{uid\} \{\s*allow get: if isSelf\(uid\);\s*allow create, update: if isSelf\(uid\)/);
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   assert.match(html,/data-lithium-open href="https:\/\/liam-lithium\.liam-lithium-app\.workers\.dev\//);
-  for(const name of ['images/liam-lithium-logo.svg','stock-safe/mountains.svg']) assert.ok(readFileSync(new URL('../'+name,import.meta.url)).length);
+  assert.doesNotMatch(html, /stock-safe\/mountains\.svg/);
+  assert.match(html, /lithium-preview\.mjs/);
+  assert.match(html, /images\/liam-lithium-poster\.webp/);
+  const preview=readFileSync(new URL('../images/liam-lithium-preview.webp',import.meta.url));
+  assert.equal(preview.toString('ascii',8,12),'WEBP');
+  assert.ok(preview.includes('ANIM') && preview.includes('ANMF'));
+  for(const name of ['images/liam-lithium-logo.svg','images/liam-lithium-poster.webp']) assert.ok(readFileSync(new URL('../'+name,import.meta.url)).length);
 });
