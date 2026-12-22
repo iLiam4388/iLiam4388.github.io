@@ -53,7 +53,7 @@ test('Homepage wiring and private owner-only marker schema',()=>{
   const rules=readFileSync(new URL('../firestore.rules',import.meta.url),'utf8');
   assert.match(rules,/match \/lithiumTestDismissals\/\{uid\} \{\s*allow get: if isSelf\(uid\);\s*allow create, update: if isSelf\(uid\)/);
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-  assert.match(html,/data-lithium-open href="https:\/\/liam-lithium\.liam-lithium-app\.workers\.dev\//);
+  assert.match(html,/data-lithium-open href="https:\/\/liamlithium\.github\.io\/"/);
   assert.doesNotMatch(html, /stock-safe\/mountains\.svg/);
   assert.match(html, /lithium-preview\.mjs/);
   assert.match(html, /images\/liam-lithium-poster\.webp/);
