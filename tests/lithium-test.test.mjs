@@ -59,7 +59,8 @@ test('Homepage wiring and private owner-only marker schema',()=>{
   assert.match(html, /images\/liam-lithium-poster\.webp/);
   const preview=readFileSync(new URL('../images/liam-lithium-preview.webp',import.meta.url));
   assert.equal(preview.toString('ascii',8,12),'WEBP');
-  assert.match(html,/id="lithium-test-title">liamlithium\.github\.io</);
+  assert.match(html,/id="lithium-test-title">Liam <span>Lithium</);
+  assert.match(html,/class="lithium-domain">liamlithium\.github\.io</);
   assert.ok(preview.includes('ANIM') && preview.includes('ANMF'));
   let frames=0, duration=0;
   for(let i=12;i+8<=preview.length;){
