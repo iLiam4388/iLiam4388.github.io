@@ -56,3 +56,11 @@
 .dnd-inline-heading{display:inline-flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;white-space:nowrap}
 .dnd-inline-heading>.dnd-moon-svg{display:block!important;width:20px!important;height:20px!important;min-width:20px!important;flex:none!important;vertical-align:middle}
 .dnd-inline-heading>.dnd-label-text{display:inline!important;flex:none!important;white-space:nowrap}
+
+#iliam-group-ui #gc-add{background:#146877;border:1px solid #58e0e7;color:white;min-height:44px}
+#iliam-group-ui #gc-more{z-index:2}
+#iliam-group-ui #gc-more .gc-user-info{flex:1;text-align:left;min-width:0;overflow-wrap:anywhere}
+#iliam-group-ui #gc-more .gc-username{display:block}
+#iliam-group-ui #gc-more .gc-user span:last-child{color:#91f7ff;font-size:14px}
+#iliam-group-ui #gc-more .gc-user:disabled{opacity:.65;cursor:default}
+#iliam-group-ui #gc-push-state{max-width:44ch}

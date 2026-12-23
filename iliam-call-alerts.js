@@ -1,4 +1,4 @@
-// iLiam call alerts while the website is open. Background push requires a server.
+// In-page call alerts. Web Push uses the same tag to coalesce duplicates.
 let ctx=null,timer=null;
 const visible=new Map();
 function unlock(){
@@ -39,7 +39,7 @@ async function notify(kind,id,title,body){
  if("serviceWorker" in navigator){
   try{
    const r=await navigator.serviceWorker.register("./iliam-call-sw.js");
-   await r.showNotification(title,{body,icon:"./images/favicon.png",tag:"iliam-call-"+kind+"-"+id,renotify:false,data:{kind,id},actions:[{action:"accept",title:"Accept"},{action:"decline",title:"Decline"}]});
+   await r.showNotification(title,{body,icon:"./images/favicon.png",tag:"iliam-call-"+kind+"-"+id,renotify:false,data:{kind,id},actions:[{action:"view",title:"View call"},{action:"decline",title:"Decline"}]});
    return;
   }catch(e){console.warn("Call actions unavailable:",e);}
  }

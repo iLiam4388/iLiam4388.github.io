@@ -1,0 +1,17 @@
+{
+  "name": "iLiam",
+  "short_name": "iLiam",
+  "id": "/",
+  "start_url": "/community.html",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#071b32",
+  "background_color": "#001133",
+  "icons": [
+    {
+      "src": "images/favicon.png",
+      "sizes": "720x720",
+      "type": "image/png"
+    }
+  ]
+}

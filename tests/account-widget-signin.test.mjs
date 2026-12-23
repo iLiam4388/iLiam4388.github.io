@@ -73,7 +73,7 @@ async function mountWidget(path){
     auth.currentUser={uid:'test',email};await authListener(auth.currentUser);return {user:auth.currentUser};
   };
   const context={document,location:{pathname:path,reload(){calls.push(['reload'])}},firebaseConfig:{},
-    initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),
+    watchLogout(){},initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),
     onAuthStateChanged:(_,handler)=>{authListener=handler},
     signInWithEmailAndPassword:login,createUserWithEmailAndPassword:async(a,email,password)=>{
       calls.push(['signup',email,password]);auth.currentUser={uid:'new',email};await authListener(auth.currentUser);return {user:auth.currentUser};

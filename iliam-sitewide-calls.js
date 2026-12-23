@@ -1,10 +1,9 @@
-// Incoming calls on non-Community iLiam pages while those pages remain open.
-// No server-side Firebase Cloud Messaging push is configured.
+// In-page incoming calls complement Web Push on enrolled devices.
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
-import {getFirestore,collection,doc,getDoc,onSnapshot,query,where,limit,updateDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
+import {getFirestore,collection,doc,getDoc,onSnapshot,query,where,updateDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
-import {showIncomingCall,dismissIncomingCall,dismissAllCalls,openCallPage} from "./iliam-call-alerts.js";
+import {showIncomingCall,dismissIncomingCall,dismissAllCalls,openCallPage} from "./iliam-call-alerts.js?v=2";
 if(!location.pathname.endsWith("/community.html")){
  const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
  let stops=[],uid=null,dnd=false,blocks=new Set(),shown=new Set(),groupMembers=new Map();
@@ -43,7 +42,7 @@ if(!location.pathname.endsWith("/community.html")){
    stops.push(onSnapshot(collection(db,"callBlocks",uid,"users"),s=>{
     blocks=new Set(s.docs.map(d=>d.id));
    },e=>console.warn("Blocked callers:",e)));
-   stops.push(onSnapshot(query(collection(db,"calls"),where("calleeId","==",uid),limit(40)),s=>{
+   stops.push(onSnapshot(query(collection(db,"calls"),where("calleeId","==",uid),where("status","==","ringing")),s=>{
     const alive=new Set();
     for(const d of s.docs){
      const c=d.data();if(c.status!=="ringing"||!valid(c.createdAt)||dnd||blocks.has(c.callerId))continue;
@@ -52,14 +51,14 @@ if(!location.pathname.endsWith("/community.html")){
     }
     for(const key of [...shown])if(key.startsWith("legacy:")&&!alive.has(key.slice(7)))dismiss("legacy",key.slice(7));
    },e=>console.warn("Incoming calls:",e)));
-   stops.push(onSnapshot(query(collection(db,"groupCalls"),where("participants","array-contains",uid),limit(25)),s=>{
+   stops.push(onSnapshot(query(collection(db,"groupCalls"),where("participants","array-contains",uid)),s=>{
     const active=new Set();
     for(const d of s.docs){
-     const c=d.data();if(c.status!=="open"||!valid(c.createdAt))continue;
+     const c=d.data();if(c.status!=="open")continue;
      active.add(d.id);
      if(groupMembers.has(d.id))continue;
      groupMembers.set(d.id,onSnapshot(doc(db,"groupCalls",d.id,"members",uid),m=>{
-      const eligible=m.exists()&&m.data().status==="ringing"&&!dnd&&!blocks.has(c.hostId);
+      const eligible=m.exists()&&m.data().status==="ringing"&&valid(m.data().updatedAt)&&!blocks.has(m.data().invitedBy)&&!dnd&&!blocks.has(c.hostId);
       if(eligible)show("group",d.id,c.hostName,c.type,()=>declineGroup(d.id));
       else dismiss("group",d.id);
      },e=>console.warn("Group invitation:",e)));

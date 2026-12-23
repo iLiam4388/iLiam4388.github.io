@@ -1,9 +1,10 @@
+import {ringDevice} from "./iliam-push.mjs";
 import {captureCallMedia} from "./iliam-call-media.js?v=1";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,collection,doc,getDoc,getDocs,setDoc,addDoc,deleteDoc,updateDoc,query,where,limit,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
-import {showIncomingCall,dismissIncomingCall} from "./iliam-call-alerts.js";
+import {showIncomingCall,dismissIncomingCall} from "./iliam-call-alerts.js?v=2";
 
 // iLiam Community voice/video calling. Firestore carries signaling only, not media.
 const launch=document.getElementById("iliam-call-button");
@@ -38,7 +39,7 @@ if(launch){
   '<video class="local" id="call-local" autoplay playsinline muted></video></div>',
   '<div class="call-voice" id="call-voice" hidden><span>📞</span><span style="font-size:17px">Voice call</span></div>',
   '<div class="call-actions call-center"><button class="call-btn" id="call-mute">🎙 Mute</button>',
-  '<button class="call-btn" id="call-camera">📷 Camera off</button>',
+  '<button class="call-btn" id="call-camera">📷 Camera on</button>',
   '<button class="call-btn" id="call-share">🖥 Share screen</button>',
   '<button class="call-btn" id="call-play">🔊 Play sound</button>',
   '<button class="call-btn" id="call-pip">▣ Picture in Picture</button>',
@@ -249,9 +250,15 @@ if(launch){
   const t=session?.stream?.getAudioTracks()[0];if(!t)return;
   t.enabled=!t.enabled;$("call-mute").textContent=t.enabled?"🎙 Mute":"🔇 Unmute";
  };
+ function cameraState(track){
+  const button=$("call-camera"),on=!!track?.enabled;
+  button.textContent=on?"📷 Camera on":"📷 Camera off";
+  button.title=on?"Turn camera off":"Turn camera on";
+  button.setAttribute("aria-pressed",String(on));
+ }
  $("call-camera").onclick=()=>{
   const t=session?.stream?.getVideoTracks()[0];if(!t)return;
-  t.enabled=!t.enabled;$("call-camera").textContent=t.enabled?"📷 Camera off":"📷 Camera on";
+  t.enabled=!t.enabled;cameraState(t);
  };
  $("call-play").onclick=()=>$("call-remote").play().catch(e=>status("Audio playback failed: "+e.message));
  async function restoreCamera(s){
@@ -313,7 +320,7 @@ if(launch){
   $("call-share").textContent="🖥 Share screen";
   visible("call-picker",false);visible("call-incoming",false);
   visible("call-active",true);
-  $("call-mute").textContent="🎙 Mute";$("call-camera").textContent="📷 Camera off";
+  $("call-mute").textContent="🎙 Mute";cameraState(s.stream.getVideoTracks()[0]);
   status("Connecting…");
  }
  async function capture(type){
@@ -402,6 +409,7 @@ if(launch){
    await setDoc(ref,{callerId:me.uid,calleeId:friend.uid,callerName:name(profile),
     type,status:"ringing",offer:{type:offer.type,sdp:offer.sdp},createdAt:serverTimestamp()});
    published=true;
+   ringDevice(me,"legacy",ref.id,friend.uid);
    for(const ice of queue)await addDoc(collection(ref,"callerCandidates"),{...ice,uid:me.uid});
    const flush=setupCandidates(s,"callee");watchCall(s,true,flush);
    status("Ringing "+name(friend)+"…");
@@ -458,7 +466,7 @@ if(launch){
  };
  function subscribeInbox(uid){
   if(stopInbox)stopInbox();
-  stopInbox=onSnapshot(query(collection(db,"calls"),where("calleeId","==",uid),limit(40)),snap=>{
+  stopInbox=onSnapshot(query(collection(db,"calls"),where("calleeId","==",uid),where("status","==","ringing")),snap=>{
    const now=Date.now();
    const list=snap.docs.map(d=>({id:d.id,...d.data()}))
     .filter(d=>d.status==="ringing"&&now-when(d.createdAt)<120000)
@@ -471,7 +479,7 @@ if(launch){
     const p=new URLSearchParams(location.search);
     if(p.get("incomingKind")==="legacy"&&p.get("incomingId")===incoming.id){
      if(p.get("incomingAction")==="decline")$("call-decline").click();
-     else $("call-accept").click();
+     else $("call-accept").focus();
      history.replaceState(null,"",location.pathname);
     }
    }
@@ -493,7 +501,7 @@ if(launch){
   const a=e.data;if(a?.type!=="iliam-call-action"||a.kind!=="legacy")return;
   if(incoming?.id!==a.id)return;
   if(a.action==="decline")$("call-decline").click();
-  else $("call-accept").click();
+  else $("call-accept").focus();
  });
  window.addEventListener("pagehide",()=>{
   session?.stream?.getTracks().forEach(t=>t.stop());session?.pc?.close();

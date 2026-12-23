@@ -1,3 +1,4 @@
+import {watchLogout} from "./iliam-push.mjs";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,doc,getDoc,getDocFromServer,setDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
@@ -8,6 +9,7 @@ const floating=!mount;
 if(!mount){mount=document.createElement("div");mount.id="iliam-account";mount.className="account-floating";document.body.append(mount);}
 if(mount){
   const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+  watchLogout(auth);
   const lithiumDialog=document.getElementById("lithium-test");
   const lithiumPopup=lithiumDialog?import("./lithium-test.mjs?v=1").then(({bindLithiumTest})=>bindLithiumTest(lithiumDialog,{
     read: async uid=>(await getDocFromServer(doc(db,"lithiumTestDismissals",uid))).exists(),
