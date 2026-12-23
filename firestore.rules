@@ -1,4 +1,6 @@
 rules_version = '2';
+// groupCalls: hostId, hostName, type, status, createdAt and 2–4 unique participant IDs.
+// members/{uid}: uid, status, updatedAt and an immutable invitedBy for late invites.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -737,64 +739,84 @@ service cloud.firestore {
       return groupParticipant(roomId)
         && get(/databases/$(database)/documents/groupCalls/$(roomId)).data.status == 'open';
     }
+    function validCallRoom(d) {
+      return d.keys().hasOnly(['hostId','hostName','participants','type','status','createdAt'])
+        && d.hostId is string && d.hostName is string && d.createdAt is timestamp
+        && d.participants is list && d.participants.size() >= 2 && d.participants.size() <= 4
+        && d.participants[0] == d.hostId
+        && d.participants.toSet().size() == d.participants.size()
+        && d.type in ['audio','video'] && d.status in ['open','ended'];
+    }
+    function validCallMember(uid,d) {
+      return d.keys().hasOnly(['uid','status','updatedAt','invitedBy'])
+        && d.uid == uid && d.updatedAt == request.time
+        && d.status in ['ringing','accepted','left','declined']
+        && (!('invitedBy' in d) || d.invitedBy is string);
+    }
+    function callPairAllowed(a,b) {
+      return !exists(/databases/$(database)/documents/callBlocks/$(a)/users/$(b))
+        && !exists(/databases/$(database)/documents/callBlocks/$(b)/users/$(a));
+    }
+    // A late invite adds a single new account and its ringing member atomically.
+    function appendCallGuest(roomId) {
+      let old = resource.data.participants;
+      let next = request.resource.data.participants;
+      let guest = next[old.size()];
+      let member = getAfter(/databases/$(database)/documents/groupCalls/$(roomId)/members/$(guest)).data;
+      return request.auth.uid in old
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participants'])
+        && guest is string && guest.matches('^[a-zA-Z0-9_-]{1,128}$')
+        && next == old.concat([guest])
+        && get(/databases/$(database)/documents/groupCalls/$(roomId)/members/$(request.auth.uid)).data.status == 'accepted'
+        && member.invitedBy == request.auth.uid && member.status == 'ringing'
+        && member.updatedAt == request.time && member.uid == guest
+        && callPairAllowed(guest,old[0]) && callPairAllowed(guest,old[1])
+        && (old.size() == 2 || callPairAllowed(guest,old[2]));
+    }
     match /groupCalls/{roomId} {
       allow read: if signedIn() && request.auth.uid in resource.data.participants;
-      allow create: if hasProfile()
-        && request.resource.data.keys().hasOnly(['hostId','hostName','participants','type','status','createdAt'])
-        && request.resource.data.keys().hasAll(['hostId','hostName','participants','type','status','createdAt'])
+      allow create: if hasProfile() && validCallRoom(request.resource.data)
         && request.resource.data.hostId == request.auth.uid
-        && request.resource.data.hostName ==
-          get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.nickname
-        && request.resource.data.participants is list
-        && request.resource.data.participants.size() >= 2
-        && request.resource.data.participants.size() <= 4
-        && request.resource.data.participants[0] == request.auth.uid
-        && request.resource.data.participants.toSet().size() ==
-          request.resource.data.participants.size()
-        && request.resource.data.type in ['audio','video']
+        && request.resource.data.hostName == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.nickname
         && request.resource.data.status == 'open'
         && request.resource.data.createdAt == request.time;
-      allow update: if signedIn() && resource.data.hostId == request.auth.uid
-        && resource.data.status == 'open'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-        && request.resource.data.status == 'ended';
+      allow update: if signedIn() && resource.data.status == 'open'
+        && validCallRoom(request.resource.data)
+        && ((resource.data.hostId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status == 'ended')
+          || (resource.data.participants.size() < 4
+            && request.resource.data.participants.size() == resource.data.participants.size() + 1
+            && appendCallGuest(roomId)));
       allow delete: if false;
 
       match /members/{uid} {
+        function validInvite() {
+          let room = get(/databases/$(database)/documents/groupCalls/$(roomId)).data;
+          let d = request.resource.data;
+          return uid != request.auth.uid && d.status == 'ringing'
+            && exists(/databases/$(database)/documents/profiles/$(uid))
+            && canReceiveCall(uid,request.auth.uid)
+            && ((uid in room.participants && room.hostId == request.auth.uid && !('invitedBy' in d))
+              || (!(uid in room.participants) && d.invitedBy == request.auth.uid
+                && uid in getAfter(/databases/$(database)/documents/groupCalls/$(roomId)).data.participants));
+        }
         allow read: if groupParticipant(roomId);
-        allow create: if groupRoomOpen(roomId)
-          && uid in get(/databases/$(database)/documents/groupCalls/$(roomId)).data.participants
-          && request.resource.data.keys().hasOnly(['uid','status','updatedAt'])
-          && request.resource.data.keys().hasAll(['uid','status','updatedAt'])
-          && request.resource.data.uid == uid
-          && request.resource.data.updatedAt == request.time
-          && (
-            (uid == request.auth.uid
+        allow create: if groupRoomOpen(roomId) && validCallMember(uid,request.resource.data)
+          && ((uid == request.auth.uid
               && uid == get(/databases/$(database)/documents/groupCalls/$(roomId)).data.hostId
+              && !('invitedBy' in request.resource.data)
               && request.resource.data.status == 'accepted')
-            ||
-            (request.auth.uid == get(/databases/$(database)/documents/groupCalls/$(roomId)).data.hostId
-              && uid != request.auth.uid
-              && request.resource.data.status == 'ringing'
-              && exists(/databases/$(database)/documents/profiles/$(uid))
-              && canReceiveCall(uid, request.auth.uid))
-          );
+            || validInvite());
         allow update: if groupRoomOpen(roomId) && uid == request.auth.uid
+          && validCallMember(uid,request.resource.data)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
-          && request.resource.data.uid == resource.data.uid
-          && request.resource.data.updatedAt == request.time
-          && (
-            (resource.data.status == 'ringing'
-              && (
-                request.resource.data.status == 'declined'
+          && ((resource.data.status == 'ringing'
+              && (request.resource.data.status == 'declined'
                 || (request.resource.data.status == 'accepted'
-                  && canReceiveCall(uid,
-                    get(/databases/$(database)/documents/groupCalls/$(roomId)).data.hostId))
-              ))
-            ||
-            (resource.data.status == 'accepted'
-              && request.resource.data.status == 'left')
-          );
+                  && canReceiveCall(uid,get(/databases/$(database)/documents/groupCalls/$(roomId)).data.hostId)
+                  && (!('invitedBy' in resource.data) || callPairAllowed(uid,resource.data.invitedBy)))))
+            || (resource.data.status == 'accepted' && request.resource.data.status == 'left'));
         allow delete: if false;
       }
 
