@@ -1,3 +1,4 @@
+import {setRooms,setMember,resetMissed,setCallBlocks} from "./missed-calls.mjs";
 import {bindNotifications,ringDevice} from "./iliam-push.mjs";
 import {captureCallMedia} from "./iliam-call-media.js?v=1";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
@@ -177,6 +178,24 @@ if(launch){
  launch.onclick=openPicker;$("gc-close").onclick=()=>show("gc-picker",false);
  // Start the existing call flow from a private or group chat.
  window.addEventListener("iliam:call-from-chat",async event=>{
+  if(event.detail?.callback){
+   // Resolve exactly one profile, even if the caller is outside the directory page.
+   event.preventDefault();
+   const uid=event.detail.uids?.[0],type=event.detail.type;
+   if(!me||!myProfile||current||working||incoming)return alert("Finish your current call or wait for calls to connect.");
+   if(!uid||me.uid===uid||blocked.has(uid)||!["audio","video"].includes(type))return alert("This caller is unavailable.");
+   const account=me.uid;
+   try{
+    const snap=await getDoc(doc(db,"profiles",uid));
+    if(me?.uid!==account)return;
+    if(!snap.exists()||blocked.has(uid)||current||working||incoming)return alert("This caller is unavailable.");
+    event.detail.onReady?.();
+    selected.clear();selected.set(uid,{...snap.data(),uid});
+    show("gc-picker",true);showBlockEditor(false);drawPeople();updateButtons();
+    await startGroup(type);
+   }catch{alert("Could not reach this caller. Try again.");}
+   return;
+  }
   if(!me||!myProfile||current)return;
   const uids=[...new Set(event.detail?.uids||[])].filter(uid=>uid!==me.uid).slice(0,3);
   if(!uids.length)return;
@@ -631,6 +650,8 @@ if(launch){
  function listenInbox(uid){
   if(stopInbox)stopInbox();
   stopInbox=onSnapshot(query(collection(db,"groupCalls"),where("participants","array-contains",uid)),snap=>{
+   if(auth.currentUser?.uid!==uid)return;
+   setRooms(uid,snap.docs,async id=>(await getDoc(doc(db,"groupCalls",id,"members",uid))).data());
    const present=new Set();
    for(const d of snap.docs){
     const data=d.data();if(data.status!=="open")continue;present.add(d.id);
@@ -638,6 +659,7 @@ if(launch){
      roomSubscriptions.set(d.id,onSnapshot(doc(db,"groupCalls",d.id,"members",uid),member=>{
       const room=inviteStates.get(d.id)?.room||data;
       const details=member.data();
+      setMember(uid,d.id,details);
       inviteStates.set(d.id,{id:d.id,room,...room,member:details?.status,rangAt:details?.updatedAt,invitedBy:details?.invitedBy});
       checkInvites();
      },e=>console.warn("Group invite:",e)));
@@ -666,7 +688,7 @@ if(launch){
   dnd=false;blocked=new Set();privacyReady=false;updateDnd();
  }
  onAuthStateChanged(auth,async user=>{
-  clearInbox();clearPrivacy();
+  resetMissed();clearInbox();clearPrivacy();
   if(current)teardown();
   me=user;myProfile=null;launch.disabled=true;
   if(!user)return;
@@ -681,7 +703,7 @@ if(launch){
     checkInvites();
    },e=>{privacyReady=false;updateDnd();privacyStatus("Could not load Do Not Disturb: "+e.message);console.warn("DND:",e);});
    stopBlocks=onSnapshot(collection(db,"callBlocks",user.uid,"users"),snap=>{
-    blocked=new Set(snap.docs.map(d=>d.id));
+    blocked=new Set(snap.docs.map(d=>d.id));setCallBlocks(blocked);
     if(incoming&&blocked.has(incoming.hostId))declineInvite(incoming.id);
     if(current){
      for(const uid of [...current.peers.keys()])if(blocked.has(uid))removePeer(current,uid);

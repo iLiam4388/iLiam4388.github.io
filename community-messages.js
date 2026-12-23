@@ -1,3 +1,4 @@
+import {observeMissed,checkMissed,hideMissed,missedFor} from "./missed-calls.mjs";
 import {notifyRetention} from './community-retention-client.js?v=1';
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
@@ -68,7 +69,7 @@ if(launcher){
  '<p class="im-status" id="im-settings-status" role="status"></p></div></section>'
  ].join("");
  document.body.append(ui);
- const $=id=>ui.querySelector("#"+id),display=(id,yes)=>{$(id).hidden=!yes;};
+ const $=id=>ui.querySelector("#"+id),display=(id,yes)=>{$(id).hidden=!yes;if(id==="im-backdrop"){if(yes)checkMissed();else hideMissed();}};
  let user=null,profile=null,people=[],profiles=new Map(),picked=new Map(),chats=[],current=null,stopInbox=null,stopMessages=null;
  let messageBlocks=new Set(),messageDnd=false;
  let stopBlocked=null,stopMessageDnd=null,stopProfile=null;
@@ -148,6 +149,7 @@ if(launcher){
   }
  }
  function updateConversationControls(){
+  void renderMissed();
   const has=Boolean(current);
   display("im-delete",has);
   display("im-edit-group",has&&current.kind==="group");
@@ -476,7 +478,7 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
   if(stopMessages){stopMessages();stopMessages=null;}
   latestMessageSnapshot=null;activeMessageChatId=null;
   setLiveStatus("");
-  current=null;
+  current=null;void renderMissed();
   $("im-title").textContent="Choose a conversation";
   $("im-messages").replaceChildren();
   $("im-messages").textContent="Choose a chat or add someone.";
@@ -598,6 +600,61 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
    console.error("Messages server check:",error);
   }finally{syncButton.disabled=false;}
  };
+ // Keep dismissal local. It does not edit the call or the other person's DM.
+ const hiddenCards=new Map();
+ function hiddenFor(uid){
+  if(!hiddenCards.has(uid)){
+   let ids=[];
+   try{
+     const saved=JSON.parse(localStorage.getItem("iliam-hidden-invites:"+uid)||"[]");
+     if(Array.isArray(saved))ids=saved.filter(v=>typeof v==="string").slice(-50);
+   }catch{}
+   hiddenCards.set(uid,new Set(ids));
+  }
+  return hiddenCards.get(uid);
+ }
+ const missedInbox=document.createElement("section"),missedThread=document.createElement("section");
+ let missedEpoch=0;
+ for(const section of [missedInbox,missedThread]){
+  section.className="im-missed";section.setAttribute("aria-label","Missed calls");
+ }
+ $("im-conversations").before(missedInbox);$("im-call-menu").after(missedThread);
+ observeMissed(renderMissed);
+ async function renderMissed(){
+  const epoch=++missedEpoch,uid=user?.uid;
+  if(!uid||$("im-backdrop").hidden)return;
+  const items=missedFor(uid).filter(item=>!messageBlocks.has(item.caller)&&!hiddenFor(uid).has(item.id));
+  await ensureProfiles([...new Set(items.map(item=>item.caller))]);
+  if(epoch!==missedEpoch||auth.currentUser?.uid!==uid)return;
+  missedInbox.replaceChildren();missedThread.replaceChildren();
+  const peer=current?.kind!=="group"&&current?.members.find(id=>id!==uid);
+  for(const item of items){
+   const name=label(profileOf(item.caller));
+   const card=document.createElement("article"),copy=document.createElement("div");
+   const title=document.createElement("strong"),meta=document.createElement("span"),button=document.createElement("button");
+   const video=item.type==="video";
+   title.textContent=video?"Missed video call":"Missed audio call";
+   meta.textContent=name+" · "+new Date(item.created).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+   button.type="button";button.className="im-btn";button.textContent="Call back";
+   button.title=(video?"Video call ":"Audio call ")+name;
+   button.onclick=()=>{
+    if(user?.uid!==uid||auth.currentUser?.uid!==uid||messageBlocks.has(item.caller))return;
+    const requested=new CustomEvent("iliam:call-from-chat",{cancelable:true,detail:{uids:[item.caller],type:item.type,callback:true,onReady:()=>display("im-backdrop",false)}});
+    if(window.dispatchEvent(requested))return alert("Calls are still loading. Try again.");
+   };
+   const dismiss=document.createElement("button");
+   dismiss.type="button";dismiss.className="im-hide-call";dismiss.textContent="×";
+   dismiss.title="Dismiss missed call on this device";dismiss.setAttribute("aria-label",dismiss.title);
+   dismiss.onclick=()=>{
+    if(auth.currentUser?.uid!==uid)return;
+    const hidden=hiddenFor(uid);hidden.add(item.id);
+    try{localStorage.setItem("iliam-hidden-invites:"+uid,JSON.stringify([...hidden].slice(-50)));}catch{}
+    void renderMissed();
+   };
+   copy.append(title,meta);card.append(copy,button,dismiss);
+   (peer===item.caller?missedThread:missedInbox).append(card);
+  }
+ }
  function drawInbox(){
   const list=$("im-conversations");list.replaceChildren();
   for(const c of chats){
@@ -780,6 +837,7 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
   stopNotifications();
   messageBlocks=new Set();messageDnd=false;knownChatIds=new Set();inboxInitialized=false;
   resetCurrent();user=u;profile=null;chats=[];profiles.clear();
+  missedEpoch++;missedInbox.replaceChildren();missedThread.replaceChildren();
   launcher.disabled=!u;
   if(!u){display("im-backdrop",false);return;}
   $("im-conversations").textContent="Connecting to Firebase…";
@@ -800,7 +858,7 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
   });
   try{
    stopBlocked=onSnapshot(collection(db,"messageBlocks",u.uid,"users"),snap=>{
-    messageBlocks=new Set(snap.docs.map(d=>d.id));renderSettingsPeople();
+    messageBlocks=new Set(snap.docs.map(d=>d.id));renderSettingsPeople();void renderMissed();
     if(current&&latestMessageSnapshot)renderConversationSnapshot(latestMessageSnapshot,current.id);
    },e=>console.warn("Message block list unavailable:",e));
    stopMessageDnd=onSnapshot(doc(db,"messagePreferences",u.uid,"settings","messages"),snap=>{

@@ -106,3 +106,14 @@
 #iliam-messages-ui .im-send.is-compact .im-btn{padding:8px;min-width:36px}
 #iliam-messages-ui .im-send.is-compact .im-input{flex-basis:100%;order:-1}
 #iliam-messages-ui .im-bubble .cm-attachment{max-width:min(100%,540px);margin:7px 0}
+
+#iliam-messages-ui .im-missed:empty{display:none}
+#iliam-messages-ui .im-missed{flex:none;max-height:min(23dvh,185px);overflow:auto;padding:6px 10px}
+#iliam-messages-ui .im-missed article{display:flex;align-items:center;gap:8px;border:1px solid #286584;background:#092139;border-radius:14px;padding:10px}
+#iliam-messages-ui .im-missed article+article{margin-top:6px}
+#iliam-messages-ui .im-missed article div{flex:1;min-width:0;overflow-wrap:anywhere}
+#iliam-messages-ui .im-missed strong{display:block;color:#ff99a5;font-size:13px}
+#iliam-messages-ui .im-missed span{display:block;margin-top:5px;color:#bdd7ea;font-size:12px}
+#iliam-messages-ui .im-missed button{min-height:40px;padding:7px 9px;color:#002138;background:#63e8ef;font-size:13px;font-weight:bold}
+@media(max-width:720px){#iliam-messages-ui .im-sidebar .im-missed{max-height:100px}}
+#iliam-messages-ui .im-missed button.im-hide-call{background:transparent;border:0;color:#b9dbea;font-size:21px;min-width:30px;padding:3px}
