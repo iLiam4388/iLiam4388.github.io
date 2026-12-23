@@ -1,10 +1,10 @@
-import {ringDevice} from "./iliam-push.mjs";
+import {ringDevice} from "./iliam-push.mjs?v=2";
 import {captureCallMedia} from "./iliam-call-media.js?v=1";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,collection,doc,getDoc,getDocs,setDoc,addDoc,deleteDoc,updateDoc,query,where,limit,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
-import {showIncomingCall,dismissIncomingCall} from "./iliam-call-alerts.js?v=2";
+import {showIncomingCall,dismissIncomingCall,watchAction,callStatus} from "./iliam-call-alerts.js?v=3";
 
 // iLiam Community voice/video calling. Firestore carries signaling only, not media.
 const launch=document.getElementById("iliam-call-button");
@@ -58,7 +58,7 @@ if(launch){
    decline:()=>{$("call-decline").click();}
   });
  }
- let stopSettings=null,stopBlocks=null,doNotDisturb=false,blockedIds=new Set(),settingsPeople=[],privacyReady=false;
+ let blocksReady=false,stopSettings=null,stopBlocks=null,doNotDisturb=false,blockedIds=new Set(),settingsPeople=[],privacyReady=false;
  const settingsButton=document.getElementById("iliam-call-settings-button");
  if(settingsButton)settingsButton.disabled=true;
  launch.disabled=true;
@@ -161,7 +161,7 @@ if(launch){
  function stopPrivacyListeners(){
   if(stopSettings){stopSettings();stopSettings=null;}
   if(stopBlocks){stopBlocks();stopBlocks=null;}
-  privacyReady=false;blockedIds=new Set();doNotDisturb=false;settingsPeople=[];
+  blocksReady=false;privacyReady=false;blockedIds=new Set();doNotDisturb=false;settingsPeople=[];
   visible("call-settings",false);updateDndUi();
  }
  function subscribePrivacy(uid){
@@ -169,11 +169,11 @@ if(launch){
   if(settingsButton)settingsButton.disabled=false;
   stopSettings=onSnapshot(doc(db,"callSettings",uid),snap=>{
    doNotDisturb=snap.exists()&&snap.data().doNotDisturb===true;
-   privacyReady=true;updateDndUi();
+   privacyReady=true;updateDndUi();flushAction();
    if(doNotDisturb&&incoming&&!session)declinePending(incoming.id);
   },e=>{privacyStatus("Could not read call settings: "+e.message);privacyReady=false;updateDndUi();});
   stopBlocks=onSnapshot(collection(db,"callBlocks",uid,"users"),snap=>{
-   blockedIds=new Set(snap.docs.map(d=>d.id));
+   blocksReady=true;blockedIds=new Set(snap.docs.map(d=>d.id));flushAction();
    $("call-block-summary").textContent=blockedIds.size?blockedIds.size+" blocked account"+(blockedIds.size===1?"":"s")+". Select Edit to manage.":"No blocked accounts. Select Edit to add someone.";
    renderBlockUsers();drawPeople();
    if(incoming&&blockedIds.has(incoming.callerId)&&!session)declinePending(incoming.id);
@@ -418,6 +418,11 @@ if(launch){
   }finally{working=false;}
  }
  $("call-video").onclick=()=>call("video");$("call-audio").onclick=()=>call("audio");
+ const flushAction=watchAction("legacy",id=>privacyReady&&blocksReady&&incoming?.id===id&&!working&&!session&&!doNotDisturb&&!blockedIds.has(incoming.callerId),action=>{
+  if(action==="decline")$("call-decline").click();
+  else if(action==="accept")$("call-accept").click();
+  else $("call-accept").focus();
+ });
  function displayIncoming(){
   if(incoming&&!session&&(doNotDisturb||blockedIds.has(incoming.callerId))){
    declinePending(incoming.id);return;
@@ -425,7 +430,7 @@ if(launch){
   if(!incoming||session){visible("call-incoming",false);return;}
   $("call-incoming-heading").textContent=incoming.type==="video"?"📹 Incoming video call":"📞 Incoming audio call";
   $("call-incoming-name").textContent=(incoming.callerName||"Someone")+" is calling you.";
-  $("call-incoming-error").textContent="";
+  if(legacyLastNotified!==incoming.id)$("call-incoming-error").textContent="";
   visible("call-incoming",true);
   notifyLegacyCall(incoming);
  }
@@ -433,16 +438,16 @@ if(launch){
   if(!incoming)return;
   const ref=doc(db,"calls",incoming.id);
   incoming=null;visible("call-incoming",false);dismissIncomingCall("legacy",ref.id);
-  try{await updateDoc(ref,{status:"declined"});}catch(e){console.warn(e);}
+  try{await updateDoc(ref,{status:"declined"});}catch{callStatus("Could not decline. Check your connection and try again.");}
  };
  $("call-accept").onclick=async()=>{
   if(!incoming||working||session)return;
   working=true;$("call-accept").disabled=true;
-  const invite=incoming;let media;
+  const invite=incoming;dismissIncomingCall("legacy",invite.id);let media;
   $("call-incoming-error").textContent="Requesting "+(invite.type==="video"?"camera and microphone":"microphone")+"…";
   try{
    const ref=doc(db,"calls",invite.id),snap=await getDoc(ref);
-   if(!snap.exists()||snap.data().status!=="ringing")throw Error("Call is no longer available.");
+   if(!snap.exists()||snap.data().status!=="ringing"||snap.data().calleeId!==me.uid||Date.now()-when(snap.data().createdAt)>=120000||doNotDisturb||blockedIds.has(invite.callerId))throw Error("Call is no longer available.");
    media=await capture(invite.type);
    const s={...media,ref,peerUid:invite.callerId};session=s;incoming=null;dismissIncomingCall("legacy",invite.id);showCall(s,invite.callerName||"iLiam Call");
    const queue=[];let published=false;
@@ -475,14 +480,7 @@ if(launch){
    incoming=list[0]||null;
    if(previous&&previous!==incoming?.id){dismissIncomingCall("legacy",previous);legacyLastNotified=null;}
    displayIncoming();
-   if(incoming){
-    const p=new URLSearchParams(location.search);
-    if(p.get("incomingKind")==="legacy"&&p.get("incomingId")===incoming.id){
-     if(p.get("incomingAction")==="decline")$("call-decline").click();
-     else $("call-accept").focus();
-     history.replaceState(null,"",location.pathname);
-    }
-   }
+  flushAction();
   },e=>console.warn("Incoming calls unavailable:",e));
  }
  onAuthStateChanged(auth,async user=>{
@@ -496,12 +494,6 @@ if(launch){
    if(auth.currentUser?.uid!==user.uid)return;
    if(snap.exists()){profile=snap.data();launch.disabled=false;subscribePrivacy(user.uid);subscribeInbox(user.uid);}
   }catch(e){console.warn("Call sign-in:",e);}
- });
- navigator.serviceWorker?.addEventListener("message",e=>{
-  const a=e.data;if(a?.type!=="iliam-call-action"||a.kind!=="legacy")return;
-  if(incoming?.id!==a.id)return;
-  if(a.action==="decline")$("call-decline").click();
-  else $("call-accept").focus();
  });
  window.addEventListener("pagehide",()=>{
   session?.stream?.getTracks().forEach(t=>t.stop());session?.pc?.close();

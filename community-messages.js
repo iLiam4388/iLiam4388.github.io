@@ -1,3 +1,4 @@
+import {pushMessage,setMessagePrefs,linkMessageAlerts} from "./iliam-push.mjs?v=2";
 import {observeMissed,checkMissed,hideMissed,missedFor} from "./missed-calls.mjs";
 import {notifyRetention} from './community-retention-client.js?v=1';
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
@@ -61,7 +62,7 @@ if(launcher){
  '<p class="im-status" id="im-group-status" role="status"></p></div></section>',
  '<section class="im-modal" id="im-settings" hidden><div class="im-panel" role="dialog" aria-modal="true" aria-label="Message settings">',
  '<div class="im-actions" style="justify-content:space-between"><h3>Message settings</h3><button class="im-btn" id="im-settings-close">✕ Close</button></div>',
- '<button class="im-btn primary" id="im-enable-alerts">🔔 Enable browser notifications</button>',
+ '<button class="im-btn primary" id="im-enable-alerts">🔔 Enable notifications</button><p id="im-push-state" role="status"></p>',
  '<p class="im-hint">Message and call notifications work while Community is open. The browser may require your permission.</p>',
  '<h4>Blocked messages</h4><input id="im-block-search" class="im-search" type="search" placeholder="Search accounts to block">',
  '<div id="im-block-users" class="im-people"></div>',
@@ -115,10 +116,22 @@ if(launcher){
  }
  function notify(title,body,activate){
   toast(title,body,activate);
-  if("Notification" in window && Notification.permission==="granted" && document.hidden){
-   try{const n=new Notification(title,{body,tag:"iliam-"+title});n.onclick=()=>{window.focus();activate?.();n.close();};}catch(e){console.warn("Notification:",e);}
-  }
  }
+ let alertChat=new URLSearchParams(location.search).get("messageChat");
+ function openAlertChat(){
+  if(!alertChat||!user)return;
+  const chat=chats.find(c=>c.id===alertChat&&!c.deleting&&c.members.includes(user.uid));
+  if(!chat)return;
+  alertChat=null;
+  const url=new URL(location.href);url.searchParams.delete("messageChat");
+  history.replaceState(history.state,"",url);
+  openFromNotification(chat);
+ }
+ navigator.serviceWorker?.addEventListener("message",e=>{
+  if(e.data?.type!=="iliam-message-action")return;
+  e.ports[0]?.postMessage("received");
+  alertChat=e.data.chatId;openAlertChat();
+ });
  function openFromNotification(c){
   display("im-backdrop",true);showConversation(c);
  }
@@ -136,7 +149,7 @@ if(launcher){
    let initialized=false;
    const stop=onSnapshot(query(collection(db,"chats",c.id,"messages"),orderBy("createdAt","desc"),limit(1)),snapshot=>{
     const top=snapshot.docs[0];
-    if(!top)return;
+    if(!top){initialized=true;return;}
     const msg=top.data();
     if(!initialized){initialized=true;seenMessageIds.set(c.id,top.id);return;}
     if(top.id===seenMessageIds.get(c.id))return;
@@ -317,11 +330,7 @@ if(launcher){
   }catch(err){$("im-dnd").checked=messageDnd;$("im-settings-status").textContent="Could not save: "+err.message;}
   finally{e.target.disabled=false;}
  };
- $("im-enable-alerts").onclick=async()=>{
-  if(!("Notification" in window)){return $("im-settings-status").textContent="This browser does not support system notifications. In-page notices still work.";}
-  const permission=await Notification.requestPermission();
-  $("im-settings-status").textContent=permission==="granted"?"Browser notifications enabled.":"Browser notifications were not allowed.";
- };
+ linkMessageAlerts($("im-enable-alerts"),$("im-push-state"));
  $("im-edit-group").onclick=()=>{
   if(!current||current.kind!=="group")return;
   pendingGroupImage=undefined;
@@ -798,7 +807,7 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
     if(err.code!=="permission-denied")throw err;
     await setDoc(message,data);
    }
-   if(auth.currentUser?.uid===uid)void notifyRetention(auth.currentUser,"chat",message.id,chatId);
+   if(auth.currentUser?.uid===uid){pushMessage(auth.currentUser,chatId,message.id);void notifyRetention(auth.currentUser,"chat",message.id,chatId);}
    if(auth.currentUser?.uid!==uid||current?.id!==chatId)return;
    clearReply();
    $("im-input").value="";messageAttachments.length=0;mediaChips(messageChips,messageAttachments);
@@ -857,12 +866,18 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
    if(auth.currentUser?.uid===u.uid)$("im-account-state").textContent="Profile error: "+err.message;
   });
   try{
+   let haveBlocks=false,haveSettings=false;
+   function syncPrefs(){
+    if(haveBlocks&&haveSettings&&auth.currentUser?.uid===u.uid)setMessagePrefs(u,messageDnd,messageBlocks);
+   }
    stopBlocked=onSnapshot(collection(db,"messageBlocks",u.uid,"users"),snap=>{
-    messageBlocks=new Set(snap.docs.map(d=>d.id));renderSettingsPeople();void renderMissed();
+    if(auth.currentUser?.uid!==u.uid)return;
+    messageBlocks=new Set(snap.docs.map(d=>d.id));haveBlocks=true;syncPrefs();renderSettingsPeople();void renderMissed();
     if(current&&latestMessageSnapshot)renderConversationSnapshot(latestMessageSnapshot,current.id);
    },e=>console.warn("Message block list unavailable:",e));
    stopMessageDnd=onSnapshot(doc(db,"messagePreferences",u.uid,"settings","messages"),snap=>{
-    messageDnd=snap.exists()&&snap.data().doNotDisturb===true;
+    if(auth.currentUser?.uid!==u.uid)return;
+    messageDnd=snap.exists()&&snap.data().doNotDisturb===true;haveSettings=true;syncPrefs();
     $("im-dnd").checked=messageDnd;
    },e=>console.warn("Message DND unavailable:",e));
    stopInbox=onSnapshot(query(collection(db,"chats"),where("members","array-contains",u.uid),limit(100)),async snap=>{
@@ -870,7 +885,7 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
     const next=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
     $("im-account-state").textContent=snap.metadata.fromCache?"Inbox cached; connecting…":"Inbox synced from server";
     const fresh=next.filter(c=>!c.deleting&&!knownChatIds.has(c.id));
-    knownChatIds=new Set(next.map(c=>c.id));chats=next;
+    knownChatIds=new Set(next.map(c=>c.id));chats=next;openAlertChat();
     drawInbox();watchMessageNotices();
     if(!current&&!$("im-backdrop").hidden){const first=chats.find(c=>!c.deleting);if(first)showConversation(first);}
     if(inboxInitialized)for(const c of fresh)notify("New iLiam conversation","A chat was added to your inbox.",()=>openFromNotification(c));

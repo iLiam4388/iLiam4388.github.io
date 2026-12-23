@@ -64,3 +64,10 @@
 #iliam-group-ui #gc-more .gc-user span:last-child{color:#91f7ff;font-size:14px}
 #iliam-group-ui #gc-more .gc-user:disabled{opacity:.65;cursor:default}
 #iliam-group-ui #gc-push-state{max-width:44ch}
+
+#iliam-offer{max-width:610px;margin:0 auto 24px;padding:17px 20px;background:#092541;color:white;border:1px solid #24749a;border-radius:16px;box-sizing:border-box;font:14px/1.5 Verdana,Arial,sans-serif}
+#iliam-offer[hidden],#iliam-offer button[hidden]{display:none!important}
+#iliam-offer strong{font-size:16px}
+#iliam-offer p{margin:5px 0 13px;color:#cee8fc}
+#iliam-offer button{width:auto;padding:11px 14px;border:1px solid #4c7f9b;background:#12324e;color:white;border-radius:10px;cursor:pointer;font:bold 14px Arial,sans-serif}
+#iliam-offer #iliam-enable{background:#46e2ef;color:#042039;border-color:#46e2ef}

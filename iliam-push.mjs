@@ -16,7 +16,7 @@ export function ringDevice(user,kind,id,recipient){
 }
 const supported=()=>location.origin===origin && "PushManager" in window && "Notification" in window && "serviceWorker" in navigator;
 async function unlink(user){
- localStorage.removeItem(endpointKey);
+ localStorage.removeItem(endpointKey);localStorage.removeItem(messagesKey);
  const reg=await navigator.serviceWorker.getRegistration("./");
  const sub=await reg?.pushManager?.getSubscription();
  if(!sub)return;
@@ -32,47 +32,111 @@ export function watchLogout(auth){
    await unlink(old).catch(()=>{});
  });
 }
+const messagesKey="iliam-push-messages-v1";
+let prefs, chain=Promise.resolve(), activeUser;
+export function pushMessage(user,chatId,id){
+ if(user)void request("message",user,{chatId,id}).catch(()=>console.warn("Background message alert unavailable"));
+}
+export function hasMessages(user){
+ return !!user&&supported()&&Notification.permission==="granted"&&localStorage.getItem(messagesKey)===user.uid;
+}
+function sync(user){
+ if(!prefs||prefs.uid!==user.uid)return Promise.resolve(false);
+ const {muted,blocked}=prefs;
+ chain=chain.catch(()=>{}).then(async()=>{
+  if(activeUser?.uid!==user.uid)return false;
+  await request("preferences",user,{muted,blocked});
+  return true;
+ });
+ return chain;
+}
+export function setMessagePrefs(user,muted,blocked){
+ prefs={uid:user.uid,muted,blocked:[...blocked]};
+ if(!supported()||activeUser?.uid!==user.uid)return;
+ sync(user).then(ok=>{if(ok&&hasMessages(user))renderState("");}).catch(()=>{
+   if(hasMessages(user))renderState("Could not sync notification settings. Check your connection and retry.",true);
+ });
+}
+const controls=[];
+let renderState=()=>{};
+export function linkMessageAlerts(button,description){
+ controls.push({button,description});
+ renderState();
+}
 export function bindNotifications(auth,button,description){
+ controls.push({button,description,calls:true});
+ const offer=document.createElement("aside");
+ offer.id="iliam-offer";offer.hidden=true;
+ offer.innerHTML='<strong>Stay in touch when iLiam is closed</strong><p role="status"></p><button id="iliam-enable">Enable notifications</button> <button id="iliam-later">Not now</button>';
+ document.querySelector(".top-buttons")?.after(offer);
+ const enable=offer.querySelector("#iliam-enable");
+ controls.push({button:enable,description:offer.querySelector("p")});
+ const dismiss=()=>{offer.hidden=true;sessionStorage.setItem("iliam-later","1");};
+ offer.querySelector("#iliam-later").onclick=dismiss;
  const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
- if(apple&&!navigator.standalone&&!matchMedia("(display-mode: standalone)").matches){
-   button.hidden=true;
-   description.textContent="For calls when Safari is closed, tap Share → Add to Home Screen. Open iLiam from the new icon, then choose Community → Call someone → Enable call notifications.";
-   return;
+ const install=apple&&!navigator.standalone&&!matchMedia("(display-mode: standalone)").matches;
+ if(install||!supported()){
+  renderState=()=>{
+   for(const c of controls){
+    c.button.hidden=true;c.button.style.display="none";
+    c.description.textContent=install?"In Safari, tap Share → Add to Home Screen. Turn on Open as Web App if shown and tap Add. Open iLiam from its icon and tap Enable notifications.":"Keep Community open to see incoming calls and messages in this browser.";
+   }
+   offer.hidden=!install||!!sessionStorage.getItem("iliam-later");
+  };
+  renderState();return;
  }
- if(!supported()){button.hidden=true;description.textContent="Keep iLiam open for incoming calls in this browser.";return}
  watchLogout(auth);
  let generation=0;
  auth.onAuthStateChanged(async user=>{
- const ticket=++generation;
- button.disabled=true;
- button.onclick=null;
- if(!user)return;
- const active=()=>ticket===generation&&auth.currentUser?.uid===user.uid;
- description.textContent="Preparing call notifications…";
- let reg,key;
- async function connect(){
+  activeUser=user;
+  const ticket=++generation;
+  offer.hidden=true;
+  for(const c of controls){c.button.disabled=true;c.button.onclick=null;}
+  if(!user){prefs=undefined;renderState=()=>{};return;}
+  const active=()=>ticket===generation&&auth.currentUser?.uid===user.uid;
+  let reg,key,busy=true,problem="",retry=false;
+  function render(text,again){
    if(!active())return;
-   button.disabled=true;
+   if(text!==undefined){problem=text;retry=again===true;}
+   const calls=localStorage.getItem(endpointKey)===user.uid&&Notification.permission==="granted";
+   const all=calls&&hasMessages(user);
+   offer.hidden=!!sessionStorage.getItem("iliam-later")||(!problem&&all&&!busy);
+   for(const c of controls){
+    const off=all||calls&&c.calls;
+    c.description.textContent=problem||(busy?"Connecting notifications…":all?"Call and message alerts are on. Message text stays private.":calls?"Calls are on. Enable message alerts to get private notifications too.":"Get call and message alerts. Message text stays private.");
+    c.button.disabled=busy;
+    c.button.textContent=busy?"Connecting…":retry?"Retry notifications":off?"Turn off notifications":calls?"Enable message alerts":"Enable notifications";
+    c.button.onclick=retry?prepare:off?disconnect:()=>connect(true);
+   }
+  }
+  renderState=render;
+  async function disconnect(){
+   busy=true;render("");
+   try{await unlink(user);dismiss();}
+   catch{render("Check your device notification settings.");}
+   finally{busy=false;render();}
+  }
+  async function connect(messages){
+   if(!active())return;
+   busy=true;render("");
    try{
+    if(Notification.permission!=="granted"&&await Notification.requestPermission()!=="granted")throw Error("Permission required");
+    if(!active())return;
     const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
     if(!active())return;
-    await request("subscribe",user,sub.toJSON());
-    if(!active()){await sub.unsubscribe();return}
+    await request("subscribe",user,{...sub.toJSON(),messages});
+    if(!active()){await sub.unsubscribe();return;}
     localStorage.setItem(endpointKey,user.uid);
-    button.textContent="Turn off call notifications";
-    description.textContent="Incoming calls can reach this device when iLiam is closed.";
-    button.onclick=async()=>{
-      button.disabled=true;
-      try{await unlink(user);if(active())offer()}catch{description.textContent="Check notification permissions in your browser."}
-      finally{button.disabled=false}
-    };
-   }catch{if(active())offer(Notification.permission==="denied"?"Allow notifications in your device settings first.":"Couldn’t connect. Tap to retry.")}
-   finally{if(active())button.disabled=false}
- }
- function offer(text="Get voice and video call alerts when iLiam is closed."){
-   button.textContent="Enable call notifications";button.disabled=false;button.onclick=connect;description.textContent=text;
- }
- async function prepare(){
+    if(messages){
+     localStorage.setItem(messagesKey,user.uid);
+     if(!await sync(user))render("Waiting for your message privacy settings…",true);
+    }
+   }catch{
+    if(active())render(Notification.permission==="denied"?"Allow notifications for iLiam in device settings, then retry.":"Could not enable notifications. Please retry.",!!hasMessages(user));
+   }finally{busy=false;render();}
+  }
+  async function prepare(){
+   busy=true;render("");
    try{
     const [registration,publicKey]=await Promise.all([navigator.serviceWorker.register("./iliam-call-sw.js").then(()=>navigator.serviceWorker.ready),request("key")]);
     if(!active())return;
@@ -80,14 +144,15 @@ export function bindNotifications(auth,button,description){
     key=Uint8Array.from(atob(publicKey.key.replaceAll("-","+").replaceAll("_","/")+"="),c=>c.charCodeAt(0));
     const owner=localStorage.getItem(endpointKey);
     if(owner&&owner!==user.uid){
-      const old=await reg.pushManager.getSubscription();
-      await old?.unsubscribe();localStorage.removeItem(endpointKey);
+     const old=await reg.pushManager.getSubscription();
+     await old?.unsubscribe();localStorage.removeItem(endpointKey);localStorage.removeItem(messagesKey);
     }
     if(!active())return;
-    if(owner===user.uid&&Notification.permission==="granted")await connect();
-    else offer();
-   }catch{if(active()){button.disabled=false;button.textContent="Retry call notifications";button.onclick=prepare;description.textContent="Couldn’t connect to the notification service."}}
- }
- await prepare();
+    if(owner===user.uid&&Notification.permission==="granted")await connect(hasMessages(user));
+    else if(prefs?.uid===user.uid)void sync(user).catch(()=>{});
+   }catch{render("Could not connect to the notification service.",true);}
+   finally{busy=false;render();}
+  }
+  await prepare();
  });
 }

@@ -1,17 +1,19 @@
+import {watchCalls,roster} from "./call-listeners.mjs";
 import {setRooms,setMember,resetMissed,setCallBlocks} from "./missed-calls.mjs";
-import {bindNotifications,ringDevice} from "./iliam-push.mjs";
+import {bindNotifications,ringDevice} from "./iliam-push.mjs?v=2";
 import {captureCallMedia} from "./iliam-call-media.js?v=1";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
-import {getFirestore,writeBatch,doc,collection,getDoc,getDocs,setDoc,addDoc,deleteDoc,updateDoc,onSnapshot,query,where,limit,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
+import {getFirestore,writeBatch,doc,collection,getDoc,getDocs,setDoc,addDoc,deleteDoc,updateDoc,onSnapshot as subscribe,query,where,limit,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
-import {showIncomingCall,dismissIncomingCall} from "./iliam-call-alerts.js?v=2";
+import {showIncomingCall,dismissIncomingCall,watchAction,callStatus} from "./iliam-call-alerts.js?v=3";
 
 // Temporary 2–4-person WebRTC mesh calls. No saved groups and no video recording.
 // A group needs separate pairwise connections for every accepted participant.
 const launch=document.getElementById("iliam-group-button");
 if(launch){
  const app=initializeApp(firebaseConfig),db=getFirestore(app),auth=getAuth(app);
+ const onSnapshot=(ref,receive,error)=>watchCalls(subscribe,ref,receive,error);
  const ui=document.createElement("div");ui.id="iliam-group-ui";
  ui.innerHTML=[
   '<section class="gc-layer" id="gc-picker" hidden><div class="gc-panel" role="dialog" aria-modal="true" aria-label="Group call picker">',
@@ -57,7 +59,7 @@ if(launch){
  const displayName=p=>p?.nickname||p?.username||"iLiam user";
  const millis=t=>t?.toMillis?.()||0;
  let me=null,myProfile=null,people=[],selected=new Map(),current=null,incoming=null,working=false;
- let dnd=false,blocked=new Set(),stopSettings=null,stopBlocks=null,stopInbox=null,privacyReady=false;
+ let blocksReady=false,dnd=false,blocked=new Set(),stopSettings=null,stopBlocks=null,stopInbox=null,privacyReady=false;
  const roomSubscriptions=new Map(),inviteStates=new Map();
  let lastNotifiedInvite=null,inviteTimeout;
  function notifyIncomingCall(invite){
@@ -216,6 +218,7 @@ if(launch){
   show("gc-more",false);
   const s=current;current=null;
   if(s){
+   clearTimeout(s.answerDeadline);
    s.unsubs.forEach(fn=>fn());
    stopPeersFor(s);
    s.screenStream?.getTracks().forEach(t=>t.stop());
@@ -399,7 +402,7 @@ if(launch){
    pc.addTrack(outgoing,s.stream);
   }
   const remote=new MediaStream(),label=await peerName(uid);
-  if(current!==s){pc.close();s.pending.delete(uid);return;}
+  if(current!==s||!s.accepted.has(uid)){pc.close();s.pending.delete(uid);return;}
   const view=addTile(s,uid,label+" · Connecting",remote);
   const p={pc,uid,connectionRef,remote,unsubs:[],tile:view.tile,media:view.media,answered:false,answerSent:false};
   s.peers.set(uid,p);s.pending.delete(uid);refreshGuests();
@@ -473,6 +476,7 @@ if(launch){
  }
  function refreshGuests(){
   const s=current;if(!s)return;
+  $("gc-end").textContent=s.host&&s.participants.length>2?"☎ End for everyone":s.participants.length===2?"☎ End call":"☎ Leave call";
   const limit=s.participants.length>=4;
   $("gc-add").disabled=limit||s.inviting===true;
   $("gc-add").textContent=limit?"4 of 4 invited":"+ Add people";
@@ -508,7 +512,7 @@ if(launch){
    $("gc-more-status").textContent="Invited "+displayName(p)+".";
   }catch{
    if(current===s)$("gc-more-status").textContent="Invite unavailable. Check the call size, blocks, and Do Not Disturb.";
-  }finally{s.inviting=false;if(current===s)refreshGuests();}
+  }finally{s.inviting=false;if(current===s){syncRoster(s);refreshGuests();}}
  }
  $("gc-add").onclick=async()=>{
    const s=current;if(!s||!me)return;
@@ -525,6 +529,18 @@ if(launch){
  $("gc-more-search").oninput=refreshGuests;
  $("gc-more-close").onclick=()=>{show("gc-more",false);$("gc-add").focus()};
  $("gc-more").onkeydown=e=>{if(e.key==="Escape")$("gc-more-close").click()};
+ function syncRoster(s){
+  if(current!==s||!s.members)return;
+  clearTimeout(s.answerDeadline);
+  const {accepted,deadline,done}=roster(s.members,me.uid);
+  s.accepted=accepted;
+  if(done&&!s.starting&&!s.inviting){void leaveRoom();return;}
+  if(deadline>Date.now())s.answerDeadline=setTimeout(()=>syncRoster(s),Math.max(1,deadline-Date.now()+40));
+  for(const uid of accepted)if(!s.peers.has(uid))connectPeer(s,uid);
+  for(const uid of [...s.peers.keys()])if(!accepted.has(uid))removePeer(s,uid);
+  if(!accepted.size)status("Waiting for invited people to join…");
+  else status("Participants joining…");
+ }
  function beginSession(s){
   current=s;checkInvites();show("gc-picker",false);show("gc-invite",false);show("gc-active",true);
   refreshGuests();
@@ -546,12 +562,9 @@ if(launch){
   },e=>status("Room error: "+e.message)));
   s.unsubs.push(onSnapshot(collection(s.ref,"members"),snap=>{
    if(current!==s)return;
-   const accepted=new Set();
-   snap.forEach(d=>{if(d.id!==me.uid&&d.data().status==="accepted")accepted.add(d.id);});
-   for(const uid of accepted)if(!s.peers.has(uid))connectPeer(s,uid);
-   for(const uid of [...s.peers.keys()])if(!accepted.has(uid))removePeer(s,uid);
-   if(!accepted.size)status("Waiting for invited people to join…");
-   else status("Participants joining…");
+   s.members=new Map();
+   snap.forEach(d=>s.members.set(d.id,d.data()));
+   syncRoster(s);
   },e=>status("Room members unavailable: "+e.message)));
  }
  async function startGroup(type){
@@ -565,13 +578,18 @@ if(launch){
    await setDoc(ref,{hostId:me.uid,hostName:displayName(myProfile),participants,type,status:"open",createdAt:serverTimestamp()});
    await setDoc(doc(ref,"members",me.uid),{uid:me.uid,status:"accepted",updatedAt:serverTimestamp()});
    const session={ref,stream,type,host:true,participants,peers:new Map(),pending:new Set(),unsubs:[]};
-   beginSession(session);started=true;
+   session.starting=true;beginSession(session);started=true;
    let invited=0,failed=[];
    for(const guest of guests)try{
+    if(current!==session)return;
     await setDoc(doc(ref,"members",guest.uid),{uid:guest.uid,status:"ringing",updatedAt:serverTimestamp()});
+    if(current!==session)return;
     invited++;
     ringDevice(me,"group",ref.id,guest.uid);
    }catch(e){failed.push(displayName(guest));console.warn("Invite rejected:",e);}
+   if(current!==session)return;
+   session.starting=false;syncRoster(session);
+   if(current!==session)return;
    if(!invited){
     status("No invitations went through. Friends may have DND enabled or blocked calls.");
     await leaveRoom();
@@ -586,28 +604,36 @@ if(launch){
  }
  $("gc-video").onclick=()=>startGroup("video");
  $("gc-audio").onclick=()=>startGroup("audio");
+ const flushAction=watchAction("group",id=>incoming?.id===id&&!working&&!current&&privacyReady&&blocksReady&&!dnd&&!blocked.has(incoming.hostId)&&!blocked.has(incoming.invitedBy),action=>{
+  if(action==="decline")$("gc-decline").click();
+  else if(action==="accept")$("gc-accept").click();
+  else $("gc-accept").focus();
+ });
  function showInvite(){
   if(current||!incoming){show("gc-invite",false);return;}
   const isGroup=incoming.room?.participants?.length>2;
   $("gc-invite-title").textContent=(incoming.type==="video"?"📹 Incoming video call":"📞 Incoming audio call")+(isGroup?" (group)":"");
   $("gc-invite-who").textContent=incoming.invitedBy?"Join the group call hosted by "+(incoming.hostName||"an iLiam member")+"?":(incoming.hostName||"Someone")+(isGroup?" invited you to a group call.":" is calling you.");
   $("gc-accept").textContent=incoming.type==="video"?"Accept with camera":"Accept";
-  $("gc-invite-status").textContent="";
+  if(lastNotifiedInvite!==incoming.id)$("gc-invite-status").textContent="";
   show("gc-invite",true);
   notifyIncomingCall(incoming);
  }
  async function declineInvite(roomId){
   if(!roomId||!me)return;
+  const state=inviteStates.get(roomId);
+  if(state)state.member="declined";
   if(incoming?.id===roomId)incoming=null;
   show("gc-invite",false);
   dismissIncomingCall("group",roomId);
   try{await updateDoc(doc(db,"groupCalls",roomId,"members",me.uid),{status:"declined",updatedAt:serverTimestamp()});}
-  catch(e){console.warn("Decline group invite:",e);}
+  catch(e){if(state&&inviteStates.get(roomId)===state)state.member="ringing";callStatus("Could not decline. Check your connection and try again.");}
+  checkInvites();
  }
  $("gc-decline").onclick=()=>{if(incoming)declineInvite(incoming.id);};
  $("gc-accept").onclick=async()=>{
   if(!incoming||working||current||!me)return;
-  const invite=incoming;working=true;$("gc-accept").disabled=true;
+  const invite=incoming;working=true;$("gc-decline").disabled=$("gc-accept").disabled=true;dismissIncomingCall("group",invite.id);
   $("gc-invite-status").textContent="Requesting "+(invite.type==="video"?"camera and microphone":"microphone")+"…";
   let stream=null;
   try{
@@ -616,13 +642,14 @@ if(launch){
    if(!room.exists()||room.data().status!=="open"||!member.exists()||member.data().status!=="ringing"||Date.now()-millis(member.data().updatedAt)>120000)
     throw Error("This group invitation is no longer available.");
    stream=await capture(invite.type);
+   if(incoming?.id!==invite.id||blocked.has(invite.hostId)||blocked.has(invite.invitedBy)||dnd)throw Error("This invitation is no longer available.");
    await updateDoc(doc(ref,"members",me.uid),{status:"accepted",updatedAt:serverTimestamp()});
    incoming=null;dismissIncomingCall("group",invite.id);
    beginSession({ref,stream,type:invite.type,host:false,participants:room.data().participants,peers:new Map(),pending:new Set(),unsubs:[]});
   }catch(e){
    if(stream)stream.getTracks().forEach(t=>t.stop());
    $("gc-invite-status").textContent=mediaError(e);
-  }finally{$("gc-accept").disabled=false;working=false;}
+  }finally{$("gc-decline").disabled=$("gc-accept").disabled=false;working=false;}
  };
  function checkInvites(){
   clearTimeout(inviteTimeout);
@@ -633,19 +660,13 @@ if(launch){
   const now=Date.now();
   incoming=[...inviteStates.values()]
    .filter(v=>v.member==="ringing"&&v.room.status==="open"
-      &&now-millis(v.rangAt)<120000&&!dnd&&!blocked.has(v.room.hostId)&&!blocked.has(v.invitedBy))
+      &&now-millis(v.rangAt)<120000&&privacyReady&&blocksReady&&!dnd&&!blocked.has(v.room.hostId)&&!blocked.has(v.invitedBy))
    .sort((a,b)=>millis(b.rangAt)-millis(a.rangAt))[0]||null;
   if(incoming)inviteTimeout=setTimeout(checkInvites,Math.max(1,millis(incoming.rangAt)+120000-now));
   showInvite();
   if(!incoming&&lastNotifiedInvite){dismissIncomingCall("group",lastNotifiedInvite);lastNotifiedInvite=null;}
-  if(incoming){
-   const params=new URLSearchParams(location.search);
-   if(params.get("incomingKind")==="group"&&params.get("incomingId")===incoming.id){
-    if(params.get("incomingAction")==="decline")$("gc-decline").click();
-    else $("gc-accept").focus();
-    history.replaceState(null,"",location.pathname);
-   }
-  }
+  flushAction();
+
  }
  function listenInbox(uid){
   if(stopInbox)stopInbox();
@@ -657,6 +678,7 @@ if(launch){
     const data=d.data();if(data.status!=="open")continue;present.add(d.id);
     if(!roomSubscriptions.has(d.id)){
      roomSubscriptions.set(d.id,onSnapshot(doc(db,"groupCalls",d.id,"members",uid),member=>{
+      if(auth.currentUser?.uid!==uid)return;
       const room=inviteStates.get(d.id)?.room||data;
       const details=member.data();
       setMember(uid,d.id,details);
@@ -683,19 +705,23 @@ if(launch){
   show("gc-invite",false);
  }
  function clearPrivacy(){
+  blocksReady=false;
   if(stopSettings){stopSettings();stopSettings=null;}
   if(stopBlocks){stopBlocks();stopBlocks=null;}
   dnd=false;blocked=new Set();privacyReady=false;updateDnd();
  }
- onAuthStateChanged(auth,async user=>{
+ let stopAccount=null;
+ onAuthStateChanged(auth,user=>{
+  stopAccount?.();stopAccount=null;
   resetMissed();clearInbox();clearPrivacy();
   if(current)teardown();
   me=user;myProfile=null;launch.disabled=true;
   if(!user)return;
-  try{
-   const snap=await getDoc(doc(db,"profiles",user.uid));
-   if(auth.currentUser?.uid!==user.uid||!snap.exists())return;
+  stopAccount=onSnapshot(doc(db,"profiles",user.uid),snap=>{
+   if(auth.currentUser?.uid!==user.uid)return;
+   if(!snap.exists()){myProfile=null;launch.disabled=true;clearInbox();clearPrivacy();return;}
    myProfile=snap.data();launch.disabled=false;
+   if(stopInbox)return;
    stopSettings=onSnapshot(doc(db,"callSettings",user.uid),s=>{
     dnd=s.exists()&&s.data().doNotDisturb===true;
     privacyReady=true;updateDnd();
@@ -703,7 +729,7 @@ if(launch){
     checkInvites();
    },e=>{privacyReady=false;updateDnd();privacyStatus("Could not load Do Not Disturb: "+e.message);console.warn("DND:",e);});
    stopBlocks=onSnapshot(collection(db,"callBlocks",user.uid,"users"),snap=>{
-    blocked=new Set(snap.docs.map(d=>d.id));setCallBlocks(blocked);
+    blocksReady=true;blocked=new Set(snap.docs.map(d=>d.id));setCallBlocks(blocked);
     if(incoming&&blocked.has(incoming.hostId))declineInvite(incoming.id);
     if(current){
      for(const uid of [...current.peers.keys()])if(blocked.has(uid))removePeer(current,uid);
@@ -711,19 +737,9 @@ if(launch){
     drawPeople();drawBlockList();checkInvites();
    },e=>console.warn("Group call blocks:",e));
    listenInbox(user.uid);
-  }catch(e){console.warn("Group calls sign-in:",e);}
- });
- navigator.serviceWorker?.addEventListener("message",e=>{
-  const a=e.data;
-  if(a?.type!=="iliam-call-action"||a.kind!=="group")return;
-  if(incoming?.id!==a.id)return;
-  if(a.action==="decline")$("gc-decline").click();
-  else $("gc-accept").focus();
+  },e=>console.warn("Group calls sign-in:",e));
  });
  window.addEventListener("pagehide",()=>{
-  if(current){
-   current.stream.getTracks().forEach(t=>t.stop());
-   for(const p of current.peers.values())p.pc.close();
-  }
+  if(current)void leaveRoom();
  });
 }

@@ -31,19 +31,20 @@ export function openCallPage(kind,id,action="accept"){
  const url=new URL("./community.html",location.href);
  url.searchParams.set("incomingKind",kind);
  url.searchParams.set("incomingId",id);
- url.searchParams.set("incomingAction",action);
- const tab=window.open(url.href,"_blank");if(!tab)location.href=url.href;
+ url.searchParams.set("incomingAction","view");
+ try{sessionStorage.setItem("iliam-click-"+kind,JSON.stringify({id,action,until:Date.now()+20000}));}catch{}
+ location.assign(url.href);
 }
 async function notify(kind,id,title,body){
  if(!("Notification" in window)||Notification.permission!=="granted"||!document.hidden)return;
  if("serviceWorker" in navigator){
   try{
    const r=await navigator.serviceWorker.register("./iliam-call-sw.js");
-   await r.showNotification(title,{body,icon:"./images/favicon.png",tag:"iliam-call-"+kind+"-"+id,renotify:false,data:{kind,id},actions:[{action:"view",title:"View call"},{action:"decline",title:"Decline"}]});
+   await r.showNotification(title,{body,icon:"./images/favicon.png",tag:"iliam-call-"+kind+"-"+id,renotify:false,data:{kind,id},actions:[{action:"accept",title:"Accept"},{action:"decline",title:"Decline"}]});
    return;
   }catch(e){console.warn("Call actions unavailable:",e);}
  }
- try{const n=new Notification(title,{body,tag:"iliam-call-"+kind+"-"+id});n.onclick=()=>{openCallPage(kind,id);n.close();};}catch{}
+ try{const n=new Notification(title,{body,tag:"iliam-call-"+kind+"-"+id});n.onclick=()=>{openCallPage(kind,id,"view");n.close();};}catch{}
 }
 export function showIncomingCall({kind,id,name,type,accept,decline}){
  if(!id)return;const key=kind+":"+id;if(visible.has(key))return;
@@ -66,4 +67,45 @@ export function dismissIncomingCall(kind,id){
 }
 export function dismissAllCalls(){
  for(const key of [...visible.keys()]){const [kind,...rest]=key.split(":");dismissIncomingCall(kind,rest.join(":"));}
+}
+
+export function callStatus(text){
+ const status=document.createElement("div");status.setAttribute("role","status");
+ status.style.cssText="position:fixed;bottom:22px;left:50%;transform:translateX(-50%);padding:14px;background:#082341;color:white;border:1px solid cyan;border-radius:12px;z-index:2147483550";
+ status.textContent=text;document.body.append(status);setTimeout(()=>status.remove(),4500);
+}
+// Only an explicit tap in a notification or a same-tab call banner may answer.
+// The invitation listener can finish loading before or after the tap arrives.
+export function watchAction(kind,ready,apply){
+ let pending,timer;
+ function flush(){
+  if(!pending||!ready(pending.id))return;
+  const {action}=pending;pending=null;clearTimeout(timer);
+  const url=new URL(location.href);
+  if(url.searchParams.get("incomingKind")===kind){
+   for(const key of ["incomingKind","incomingId","incomingAction"])url.searchParams.delete(key);
+   history.replaceState(history.state,"",url);
+  }
+  apply(action);
+ }
+ function queue(id,action){
+  if(!/^[A-Za-z0-9]{20}$/.test(id))return;
+  pending={id,action};clearTimeout(timer);
+  timer=setTimeout(()=>{pending=null;callStatus("No active invitation found. Check Messages for missed calls.");},12000);
+  queueMicrotask(flush);
+ }
+ navigator.serviceWorker?.addEventListener("message",event=>{
+  const m=event.data;
+  if(!event.isTrusted||m?.type!=="iliam-call-action"||m.kind!==kind)return;
+  event.ports[0]?.postMessage("received");
+  queue(m.id,m.action);
+ });
+ const params=new URLSearchParams(location.search);
+ if(params.get("incomingKind")===kind){
+  const id=params.get("incomingId"),key="iliam-click-"+kind;
+  let click;
+  try{click=JSON.parse(sessionStorage.getItem(key));sessionStorage.removeItem(key);}catch{}
+  queue(id,click?.id===id&&click.until>Date.now()?click.action:"view");
+ }
+ return flush;
 }
