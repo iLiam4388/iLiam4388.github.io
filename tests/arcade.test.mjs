@@ -3,9 +3,15 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {games,fresh,steer,tick,flip,settleMemory,mark,rival,winner} from '../arcade-core.mjs';
 const rng=()=>0;
-test('only five playable entries, arcade links in both hidden menus',()=>{
+test('only five playable entries, arcade links in the Other menu',()=>{
  assert.equal(Object.keys(games).length,5);
- for(const path of ['../other.html','../hidden-games.html'])assert.match(readFileSync(new URL(path,import.meta.url),'utf8'),/href="arcade.html"/);
+ const other=readFileSync(new URL('../other.html',import.meta.url),'utf8');
+ assert.match(other,/href="arcade.html"/);
+ assert.match(other,/href="vr-forge.html"/);
+ assert.doesNotMatch(other,/href="hidden-games\.html"/);
+ const arcade=readFileSync(new URL('../arcade.html',import.meta.url),'utf8');
+ assert.match(arcade,/class="brand" href="other\.html"/);
+ assert.doesNotMatch(arcade,/href="hidden-games\.html"/);
 });
 test('Snake eats, grows and cannot reverse into its body',()=>{
  const s=fresh('snake',rng);s.phase='playing';s.food={x:8,y:6};steer(s,'left');assert.equal(s.next,'right');
