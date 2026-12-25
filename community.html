@@ -241,7 +241,7 @@ button:disabled{opacity:.55;cursor:wait;transform:none}
 
 <script type="module">
 import {notifyRetention} from './community-retention-client.js?v=1';
-import {installAdmin} from './community-admin.js?v=20261225-1';
+import {installAdmin} from './community-admin.js?v=20261225-2';
 import {encodePostText,readablePost} from './community-post-storage.mjs?v=1';
 import {openMediaPicker,openSketch,encodeMeta,decodeMeta,isDeviceMedia,isLibraryMedia,isSharedImage,configureSharedMedia,stagePostImages,configureLeonLibrary,installMediaViewer} from './community-media.js?v=31';
 import {dotAvatar,styleIdentity,appearanceForProfile} from "./idot-render.js?v=7";
@@ -915,7 +915,7 @@ function renderPost(p){
 
  article.querySelector(".comment-form button").onclick=()=>addComment(p.id,commentInput,null);
 
- const miniEdit=article.querySelector(".mini-edit-btn");if(miniEdit)miniEdit.onclick=async()=>{if(p.compressionError)return alert("This post could not be decompressed. Ask an administrator to inspect it.");const value=prompt("Edit your post",p.text||"");if(value===null||!value.trim()||value.length>24000)return;try{await updateDoc(doc(db,"posts",p.id),{text:await encodePostText(value)});}catch(e){alert(e.message);}};
+ const miniEdit=article.querySelector(".mini-edit-btn");if(miniEdit)miniEdit.onclick=async()=>{if(p.compressionError)return alert("This post could not be decompressed. Ask an administrator to inspect it.");const value=prompt("Edit your post",p.text||"");if(value===null||!value.trim()||value.length>24000)return;try{await updateDoc(doc(db,"posts",p.id),{text:await encodePostText(value,{compress:p.compressionDisabled!==true})});}catch(e){alert(e.message);}};
  if(isAdmin||(isMiniAdmin&&p.uid===currentUser.uid))article.querySelector(".feature-btn").onclick=()=>updateDoc(doc(db,"posts",p.id),{featured:!Boolean(p.featured)});
  if(isAdmin||isMiniAdmin||p.uid===currentUser.uid)article.querySelector(".delete-btn").onclick=()=>deletePost(p.id);
 

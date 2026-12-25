@@ -25,6 +25,11 @@ export async function encodePostText(text,{compress=true}={}){
  }catch(e){if(reserved)throw e;}
  return text;
 }
+// Server sweep uses the same codec, respecting existing marker and size limits.
+export async function compressExistingPost(text){
+ if(typeof text!=='string'||isCompressedPostText(text)||text.length>MAX_TEXT)return text;
+ return encodePostText(text);
+}
 export async function decodePostText(stored){
  if(!isCompressedPostText(stored))return typeof stored==='string'?stored:'';
  if(stored.length>MAX_TEXT||!globalThis.DecompressionStream)throw Error('Compressed post cannot be read in this browser.');

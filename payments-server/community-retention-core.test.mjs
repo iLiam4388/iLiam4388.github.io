@@ -33,3 +33,35 @@ test("concurrent hints coalesce and make a trailing pass",async()=>{
  const run=createRetentionRunner(async()=>{calls++;if(calls===1)await new Promise(r=>release=r);});
  const first=run({key:"a"}),second=run({key:"a"});release();assert.equal(await first,true);assert.equal(await second,true);assert.equal(calls,2);
 });
+
+// A real retention pass over an in-memory Firestore double. No production writes.
+import {retainPosts} from './community-retention-core.mjs';
+import {compressExistingPost,encodePostText,decodePostText,isCompressedPostText,textBytes} from '../community-post-storage.mjs';
+const LONG='This older iLiam post has plenty of repeated text. '.repeat(30).trim();
+function fakePosts(initial,{beforeRead}={}){
+ const docs=new Map(initial.map((data,i)=>[String(i),{...data}])),updates=[],deletes=[],DEL=Symbol('delete');
+ const ref=id=>({id,collection:name=>({id:id+'/'+name}),update:async patch=>apply(id,patch,false)});
+ const apply=(id,patch,replace)=>{updates.push({id,patch,replace});const record=replace?{}:{...docs.get(id)};for(const [k,v] of Object.entries(patch))if(v===DEL)delete record[k];else record[k]=v;docs.set(id,record);};
+ const snap=id=>({id,ref:ref(id),exists:docs.has(id),data:()=>({...docs.get(id)})});
+ const getPage=(from=0,take=300)=>({limit:n=>getPage(from,n),offset:n=>getPage(n,take),startAfter:prev=>getPage([...docs.keys()].indexOf(prev.id)+1,take),get:async()=>{const page=[...docs.keys()].slice(from,from+take).map(snap);return {empty:page.length===0,docs:page,size:page.length};}});
+ const posts={count:()=>({get:async()=>({data:()=>({count:docs.size})})}),orderBy:()=>getPage()};
+ const db={collection:()=>posts,recursiveDelete:async r=>{deletes.push(r.id);if(!r.id.includes('/'))docs.delete(r.id);},runTransaction:async fn=>{const staged=[];const result=await fn({get:async r=>{beforeRead?.(r.id,docs);return snap(r.id);},set:(r,p)=>staged.push(()=>apply(r.id,p,true)),update:(r,p)=>staged.push(()=>apply(r.id,p,false))});staged.forEach(f=>f());return result;}};
+ return {docs,updates,deletes,db,fieldDelete:()=>DEL};
+}
+test('scheduled retention compresses retained active and archived posts, preserves opt-outs, and is idempotent',async()=>{
+ const active=i=>({uid:'u',username:'user',text:'short '+i,createdAt:100-i,featured:false,upvotes:2});
+ const data=Array.from({length:53},(_,i)=>active(i));
+ data[0].text=LONG;data[1]={...data[1],text:LONG,compressionDisabled:true};data[2].text=await encodePostText(LONG);data[4].text=LONG;
+ data[50]={uid:'u',username:'user',text:LONG,createdAt:50,legacy:true};data[51]={...data[50],compressionDisabled:true};data[52]={...data[52],text:LONG+'\n⟦iLiam-media:v1:Image:https%3A%2F%2Fexample.invalid%2Fa.png⟧'};
+ const f=fakePosts(data,{beforeRead:(id,docs)=>{if(id==='4')docs.get(id).text='Edited while sweeping';}}),saves=[];
+ const run=()=>retainPosts(f.db,f.fieldDelete,{full:true,compressText:compressExistingPost,onCompression:(a,b)=>saves.push(textBytes(a)-textBytes(b))});
+ assert.equal(await run(),3);assert.equal(saves.length,3);assert.ok(saves.every(x=>x>0));
+ for(const i of ['0','2','50','52']){assert.ok(isCompressedPostText(f.docs.get(i).text));assert.equal((await decodePostText(f.docs.get(i).text)).trim(),LONG);}
+ assert.equal(f.docs.get('0').upvotes,2);assert.equal(f.docs.get('1').text,LONG);assert.equal(f.docs.get('1').compressionDisabled,true);assert.equal(f.docs.get('51').text,LONG);assert.equal(f.docs.get('51').compressionDisabled,true);
+ assert.equal(f.docs.get('4').text,'Edited while sweeping');assert.equal(f.docs.get('52').legacy,true);assert.deepEqual(f.deletes,['52/votes','52/comments','52/images']);
+ const writes=f.updates.length;assert.equal(await run(),0);assert.equal(f.updates.length,writes);assert.equal(saves.length,3);assert.deepEqual(f.deletes,['52/votes','52/comments','52/images']);
+});
+test('ordinary post-triggered retention preserves the manual uncompressed choice',async()=>{
+ const data=Array.from({length:51},(_,i)=>({uid:'u',username:'user',text:i===50?LONG:'short',createdAt:100-i,upvotes:0,featured:false,...(i===50?{compressionDisabled:true}:{})}));
+ const f=fakePosts(data);await retainPosts(f.db,f.fieldDelete);assert.equal(f.docs.get('50').text,LONG);assert.equal(f.docs.get('50').legacy,true);assert.equal(f.docs.get('50').compressionDisabled,true);
+});
