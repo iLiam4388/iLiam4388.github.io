@@ -19,7 +19,9 @@ function htmlFiles(dir){
 
 test('all account sign-in pages use the same versioned styles and widget',()=>{
   const widgetPages=htmlFiles(root).filter(path=>/src="[^"]*account-widget\.js\?v=/.test(readFileSync(path,'utf8')));
-  assert.ok(widgetPages.length>=14);
+  // The redundant hidden-games directory was intentionally removed. Require the
+  // remaining named pages, and still validate every page that imports the widget.
+  for(const file of ['2d-rider.html','3d-rider.html','downloads.html','games.html','index.html','liam-coins.html','liamgpt.html','other.html','photos.html','store.html','videos.html','vr-forge/index.html','whiteboard.html']) assert.ok(widgetPages.includes(join(root,file)),file);
   const version=(file,ext)=>readFileSync(file,'utf8').match(new RegExp('account-widget\\.'+ext+'\\?v=([^"]+)'))?.[1];
   const homeVersion=version(join(root,'index.html'),'js');
   assert.ok(homeVersion);

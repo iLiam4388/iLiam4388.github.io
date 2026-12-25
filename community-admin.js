@@ -1,4 +1,6 @@
-import {doc,collection,getDoc,getDocs,setDoc,deleteDoc,query,limit,orderBy,onSnapshot,runTransaction,serverTimestamp,Timestamp,GeoPoint,Bytes,DocumentReference} from 'https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js';
+import {doc,collection,getDoc,getDocs,setDoc,deleteDoc,query,limit,orderBy,documentId,startAfter,onSnapshot,runTransaction,serverTimestamp,Timestamp,GeoPoint,Bytes,DocumentReference} from 'https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js';
+
+import {encodePostText,decodePostText,isCompressedPostText,textBytes,ROOT_COLLECTIONS,childCollections,postImagePath,removeSharedImage} from './community-post-storage.mjs?v=1';
 
 // Authority always comes from admins/{auth.uid}; badges never grant access.
 export function installAdmin({db,getUser,onRole,escapeHtml,richText}) {
@@ -47,10 +49,14 @@ export function installAdmin({db,getUser,onRole,escapeHtml,richText}) {
       <p class="hint">Edit an announcement below to change title/text or set enabled to false. Disabled announcements remain readable database records, not private drafts.</p>
     </section>
     <section class="control-section"><h3>Database explorer & full editor</h3>
-      <label for="adminCollection">Collection path</label><input id="adminCollection" value="posts">
-      <div class="control-actions"><button class="small-btn" id="adminBrowse">Browse (up to 200)</button></div><div class="control-list" id="adminDocuments"></div>
-      <p class="hint">Collections: profiles, posts, announcements, admins, usernames; nested paths: posts/ID/comments, posts/ID/votes, posts/ID/comments/ID/likes, profiles/UID/followers and profiles/UID/following.</p>
-      <label for="adminPath">Exact document path</label><input id="adminPath" placeholder="posts/POST_ID">
+      <label for="adminCollectionMenu">Collection</label><select id="adminCollectionMenu">${ROOT_COLLECTIONS.map(c=>`<option value="${c}">${c}</option>`).join('')}<option value="custom">Nested / custom path</option></select>
+      <details><summary>Advanced collection path</summary><label for="adminCollection">Collection path</label><input id="adminCollection" value="posts"></details>
+      <p class="hint" id="adminCollectionLabel">posts</p><div class="control-actions"><button class="small-btn" id="adminBrowse">Browse</button><button class="small-btn" id="adminBrowseParent" hidden>Parent collection</button><button class="small-btn" id="adminMore" hidden>Next 200</button></div><div class="control-list" id="adminDocuments"></div>
+      <p class="hint">Select a document to open it. Browse its subcollections using the buttons below.</p>
+      <label for="adminPath">Selected document (or enter an exact path)</label><input id="adminPath" placeholder="posts/POST_ID">
+      <div id="adminChildren" class="control-actions"></div>
+      <div id="adminCompression" hidden><p id="adminCompressionStatus" class="hint" role="status"></p><label for="adminStorage">Save post content as</label><select id="adminStorage"><option value="auto">Compressed if smaller</option><option value="plain">Uncompressed</option></select><div class="control-actions"><button id="adminRawToggle" type="button" class="small-btn">Show stored JSON</button></div></div>
+      <div id="adminImagePreview" hidden><img id="adminImage" alt="Selected Community image" style="display:block;max-width:100%;max-height:320px;object-fit:contain;margin:8px auto"><p id="adminImageInfo" class="hint"></p><button id="adminDeleteImage" class="small-btn danger" type="button">Delete image from post</button></div>
       <label for="adminJSON">Fields (JSON)</label><textarea id="adminJSON" spellcheck="false">{}</textarea>
       <div class="control-actions"><button class="small-btn" id="adminRead">Load</button><button class="small-btn" id="adminMerge">Merge fields</button><button class="small-btn" id="adminReplace">Replace all fields</button><button class="small-btn danger" id="adminDelete">Delete document</button></div>
       <p class="hint">Edit upvotes/likes, username/nickname snapshots, text, media URLs, featured, profile photoURL/bio/fakeAdmin, or custom fields. Counters are independent of vote/like records. Timestamp values use {"$timestamp":{"seconds":0,"nanoseconds":0}}. Replace removes omitted fields; merge keeps them. Deleting a document does NOT delete its subcollections. Use Delete Post for a complete post cleanup. Following/follower documents are mirrored: update both sides.</p>
@@ -62,7 +68,7 @@ export function installAdmin({db,getUser,onRole,escapeHtml,richText}) {
   function notify(message){$('adminNotice').textContent=message;}
   async function requireAdmin(){const user=getUser();if(!user||!(await getDoc(doc(db,'admins',user.uid))).exists())throw Error('Real administrator access required.');return user;}
   function action(id,fn){$(id).onclick=async()=>{const button=$(id);button.disabled=true;try{await requireAdmin();await fn();}catch(error){notify(error.message);}finally{button.disabled=false;}};}
-  function pathParts(value,documentPath=true){const parts=value.trim().split('/');if(parts.some(p=>!p)||parts.length%2!==(documentPath?0:1))throw Error('Invalid '+(documentPath?'document':'collection')+' path.');if(!['profiles','posts','admins','announcements','usernames','reviews','games'].includes(parts[0]))throw Error('This editor is scoped to community collections.');return parts;}
+  function pathParts(value,documentPath=true){const parts=value.trim().split('/');if(parts.some(p=>!p)||parts.length%2!==(documentPath?0:1))throw Error('Invalid '+(documentPath?'document':'collection')+' path.');if(!ROOT_COLLECTIONS.includes(parts[0]))throw Error('This editor is scoped to community collections.');return parts;}
   function targetUID(){const uid=$('adminUID').value.trim();if(!uid||uid.includes('/'))throw Error('Select a valid Firebase UID.');return uid;}
   function encode(value){
     if(value instanceof Timestamp)return {$timestamp:{seconds:value.seconds,nanoseconds:value.nanoseconds}};
@@ -86,7 +92,33 @@ export function installAdmin({db,getUser,onRole,escapeHtml,richText}) {
     }return value;
   }
   function inputData(){const value=JSON.parse($('adminJSON').value);if(!value||Array.isArray(value)||typeof value!=='object')throw Error('Enter a JSON object.');return decode(value);}
-  async function openDocument(path){await requireAdmin();pathParts(path);const snap=await getDoc(doc(db,path));$('adminPath').value=path;$('adminJSON').value=JSON.stringify(encode(snap.exists()?snap.data():{}),null,2);$('adminModal').classList.add('show');notify(snap.exists()?'Loaded '+path:'New document: '+path);$('adminPath').scrollIntoView({block:'center'});}
+  let openVersion=0,loadedPath='',rawMode=false,originalText=null,originalReadable=null,previewURL=null,browseVersion=0,browseCursor=null,browsePath='';
+  const isPost=parts=>parts[0]==='posts'&&parts.length===2;
+  const allowedImages=['image/jpeg','image/png','image/webp','image/gif','image/avif'];
+  function clearPreview(){if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;$('adminImage').removeAttribute('src');$('adminImagePreview').hidden=true;}
+  function resetDocument(){openVersion++;loadedPath='';rawMode=false;originalText=originalReadable=null;clearPreview();$('adminCompression').hidden=true;$('adminChildren').replaceChildren();$('adminRawToggle').textContent='Show stored JSON';}
+  function compressionStatus(){if(!loadedPath)return;const old=typeof originalText==='string'?textBytes(originalText):0,plain=typeof originalReadable==='string'?textBytes(originalReadable):0;$('adminCompressionStatus').textContent='Stored: '+(isCompressedPostText(originalText)?'compressed':'uncompressed')+' · '+old+' bytes'+(plain?' · Readable: '+plain+' bytes':'')+(rawMode?' · Editing stored JSON':' · Editing readable JSON');}
+  function renderChildren(parts){$('adminChildren').replaceChildren();for(const name of childCollections(parts))$('adminChildren').append(button('Browse '+name,()=>browse(parts.join('/')+'/'+name)));}
+  async function openDocument(path){
+    const parts=pathParts(path),version=++openVersion,user=await requireAdmin(),snap=await getDoc(doc(db,...parts));
+    if(version!==openVersion||getUser()?.uid!==user.uid)return;
+    resetDocument();const accepted=openVersion;loadedPath=path;const data=snap.exists()?snap.data():{};let warning='';
+    if(isPost(parts)){
+      originalText=typeof data.text==='string'?data.text:'';originalReadable=originalText;
+      if(isCompressedPostText(originalText)){try{originalReadable=await decodePostText(originalText);}catch{rawMode=true;warning=' Compression data could not be decoded; raw JSON is shown.';}}
+      if(getUser()?.uid!==user.uid||loadedPath!==path||openVersion!==accepted)return;
+      $('adminCompression').hidden=false;$('adminStorage').value=isCompressedPostText(originalText)?'auto':'plain';data.text=rawMode?originalText:originalReadable;
+      $('adminRawToggle').textContent=rawMode?'Show readable JSON':'Show stored JSON';compressionStatus();
+    }
+    $('adminPath').value=path;$('adminCollection').value=parts.slice(0,-1).join('/');syncCollectionMenu();renderChildren(parts);
+    $('adminJSON').value=JSON.stringify(encode(data),null,2);
+    if(postImagePath(parts)&&snap.exists()&&allowedImages.includes(data.mime)&&data.bytes instanceof Bytes){const bytes=data.bytes.toUint8Array();if(bytes.length<=786432){previewURL=URL.createObjectURL(new Blob([bytes],{type:data.mime}));$('adminImage').src=previewURL;$('adminImageInfo').textContent=data.mime+' · '+bytes.length+' bytes';$('adminImagePreview').hidden=false;}}
+    $('adminModal').classList.add('show');notify((snap.exists()?'Loaded '+path:'New document: '+path)+warning);$('adminPath').scrollIntoView({block:'center'});
+  }
+  async function storedPostValue(value){if(typeof value!=='string')throw Error('Post text must be a string.');const plain=rawMode?await decodePostText(value):value;if($('adminStorage').value==='auto'&&plain===originalReadable&&isCompressedPostText(originalText)&&!rawMode)return originalText;return encodePostText(plain,{compress:$('adminStorage').value==='auto'});}
+  action('adminRawToggle',async()=>{if(loadedPath!==$('adminPath').value.trim()||!isPost(pathParts(loadedPath)))throw Error('Load a post first.');const data=JSON.parse($('adminJSON').value);if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Enter a JSON object.');if(typeof data.text==='string')data.text=rawMode?await decodePostText(data.text):await storedPostValue(data.text);rawMode=!rawMode;$('adminJSON').value=JSON.stringify(data,null,2);$('adminRawToggle').textContent=rawMode?'Show readable JSON':'Show stored JSON';compressionStatus();});
+  $('adminPath').oninput=()=>{if($('adminPath').value.trim()!==loadedPath){resetDocument();$('adminJSON').value='{}';notify('Load the selected document before editing.');}};
+
   function button(text,fn){const b=document.createElement('button');b.type='button';b.className='small-btn';b.textContent=text;b.onclick=async()=>{b.disabled=true;try{await requireAdmin();await fn();}catch(e){notify(e.message);$('adminModal').classList.add('show');}finally{b.disabled=false;}};return b;}
   function renderUsers(){const filter=$('adminSearch').value.toLowerCase();$('adminUsers').replaceChildren();for(const u of users){if(![u.id,u.username,u.nickname].join(' ').toLowerCase().includes(filter))continue;const row=document.createElement('div');row.className='control-item';const label=document.createElement('div');label.textContent=(u.nickname||'User')+' @'+(u.username||'')+' · '+u.id+(realAdmins.has(u.id)?' · REAL ADMIN':u.fakeAdmin?' · COSMETIC ADMIN':'');row.append(label,button('Select',()=>{$('adminUID').value=u.id;}));$('adminUsers').append(row);}}
   $('adminSearch').oninput=renderUsers;
@@ -163,10 +195,31 @@ export function installAdmin({db,getUser,onRole,escapeHtml,richText}) {
     $('adminAnnTitle').value='';$('adminAnnText').value='';$('adminAnnEnd').value='';
     notify('Announcement published.');
   });
-  async function browse(){const parts=pathParts($('adminCollection').value,false),snap=await getDocs(query(collection(db,...parts),limit(200)));$('adminDocuments').replaceChildren();for(const d of snap.docs){const row=document.createElement('div');row.className='control-item';row.append(button(d.ref.path,()=>openDocument(d.ref.path)));$('adminDocuments').append(row);}notify('Loaded '+snap.size+' documents (maximum 200).');}
-  action('adminBrowse',browse);action('adminBrowseAnnouncements',async()=>{$('adminCollection').value='announcements';await browse();});
+  function syncCollectionMenu(){const path=$('adminCollection').value.trim();$('adminCollectionMenu').value=ROOT_COLLECTIONS.includes(path)?path:'custom';$('adminCollectionLabel').textContent=path;$('adminBrowseParent').hidden=path.split('/').length<3;}
+  async function browse(path=$('adminCollection').value,more=false){
+    const parts=pathParts(path,false),version=++browseVersion,user=await requireAdmin();
+    const normalized=parts.join('/'),cursor=more&&browsePath===normalized?browseCursor:null;
+    const snap=await getDocs(query(collection(db,...parts),orderBy(documentId()),...(cursor?[startAfter(cursor)]:[]),limit(200)));
+    if(version!==browseVersion||getUser()?.uid!==user.uid)return;
+    $('adminCollection').value=normalized;syncCollectionMenu();browsePath=normalized;browseCursor=snap.docs.at(-1)||null;
+    if(!cursor)$('adminDocuments').replaceChildren();
+    for(const d of snap.docs){const row=document.createElement('div');row.className='control-item';const data=d.data();const label=document.createElement('div');label.textContent=d.id+(typeof data.nickname==='string'?' · '+data.nickname:typeof data.username==='string'?' · @'+data.username:typeof data.title==='string'?' · '+data.title:'');row.append(label,button(postImagePath(d.ref.path.split('/'))?'View image':'Open',()=>openDocument(d.ref.path)));for(const child of childCollections(d.ref.path.split('/')))row.append(button(child,()=>browse(d.ref.path+'/'+child)));$('adminDocuments').append(row);}
+    $('adminMore').hidden=snap.size<200;notify('Loaded '+snap.size+' documents in '+normalized+'.');
+  }
+  $('adminCollectionMenu').onchange=()=>{const value=$('adminCollectionMenu').value;if(value==='custom'){$('adminCollection').closest('details').open=true;$('adminCollection').focus();return;}$('adminCollection').value=value;syncCollectionMenu();browse(value).catch(e=>notify(e.message));};
+  $('adminCollection').oninput=()=>{browseVersion++;browseCursor=null;$('adminMore').hidden=true;syncCollectionMenu();};
+  action('adminBrowse',()=>browse());action('adminBrowseAnnouncements',()=>browse('announcements'));
+  action('adminMore',()=>browse($('adminCollection').value,true));
+  action('adminBrowseParent',()=>browse(pathParts($('adminCollection').value,false).slice(0,-2).join('/')));
   action('adminRead',()=>openDocument($('adminPath').value));
-  async function write(mode){const parts=pathParts($('adminPath').value),path=parts.join('/');if(parts[0]==='admins')throw Error('Use Make real admin / Remove real admin for role changes.');if(path==='profiles/'+getUser().uid&&(mode==='delete'||mode==='replace'))throw Error('Deleting or replacing your own profile is blocked. Use Merge fields.');const data=mode==='delete'?null:inputData();if(!confirm(mode.toUpperCase()+' '+path+'?'+(mode==='replace'?' Omitted fields will be removed.':mode==='delete'?' Subcollections remain.':'')))return;const ref=doc(db,...parts);if(mode==='delete')await deleteDoc(ref);else await setDoc(ref,data,{merge:mode==='merge'});notify('Completed '+mode+' on '+path);}
+  async function deleteImage(parts){
+    const path=parts.join('/');if(!confirm('Delete this image permanently and remove it from its Community post?'))return;
+    const image=doc(db,...parts),parent=doc(db,...parts.slice(0,2));
+    await runTransaction(db,async tx=>{const current=await tx.get(parent),imageSnap=await tx.get(image);if(!imageSnap.exists())throw Error('Image no longer exists.');if(current.exists()){const stored=current.data().text||'',plain=await decodePostText(stored),next=removeSharedImage(plain,parts[1],parts[3]);if(next!==plain)tx.update(parent,{text:await encodePostText(next,{compress:isCompressedPostText(stored)})});}tx.delete(image);});
+    resetDocument();$('adminJSON').value='{}';$('adminPath').value='';await browse(parts.slice(0,-1).join('/'));notify('Deleted image '+path+' and removed its post reference.');
+  }
+  action('adminDeleteImage',async()=>{const parts=pathParts($('adminPath').value);if(!postImagePath(parts)||loadedPath!==parts.join('/'))throw Error('Select an image document first.');await deleteImage(parts);});
+  async function write(mode){const parts=pathParts($('adminPath').value),path=parts.join('/');if(parts[0]==='admins')throw Error('Use Make real admin / Remove real admin for role changes.');if(path==='profiles/'+getUser().uid&&(mode==='delete'||mode==='replace'))throw Error('Deleting or replacing your own profile is blocked. Use Merge fields.');if(loadedPath!==path)throw Error('Load the selected document before making changes.');if(mode==='delete'&&postImagePath(parts))return deleteImage(parts);const data=mode==='delete'?null:inputData();if(isPost(parts)&&data&&Object.prototype.hasOwnProperty.call(data,'text'))data.text=await storedPostValue(data.text);if(!confirm(mode.toUpperCase()+' '+path+'?'+(mode==='replace'?' Omitted fields will be removed.':mode==='delete'?' Subcollections remain.':'')))return;const ref=doc(db,...parts);if(mode==='delete')await deleteDoc(ref);else await setDoc(ref,data,{merge:mode==='merge'});if(mode==='delete'){resetDocument();$('adminJSON').value='{}';$('adminPath').value='';}else await openDocument(path);notify('Completed '+mode+' on '+path);}
   action('adminMerge',()=>write('merge'));action('adminReplace',()=>write('replace'));action('adminDelete',()=>write('delete'));
   function drawBadge(el){const uid=el.dataset.communityBadge;el.textContent=realAdmins.has(uid)||profileBadges.get(uid)?'ADMIN':'';el.hidden=!el.textContent;}
   function badges(){document.querySelectorAll('[data-community-badge]').forEach(el=>{
@@ -176,9 +229,9 @@ export function installAdmin({db,getUser,onRole,escapeHtml,richText}) {
     }drawBadge(el);
   });}
   function decorate(root,path){if(!role)return;const actions=root.querySelector('.actions,.comment-actions');if(actions)actions.append(button('Admin edit',()=>openDocument(path)));}
-  function stop(){resetTag();session++;stops.forEach(fn=>fn());stops=[];badgeStops.forEach(fn=>fn());badgeStops.clear();profileBadges.clear();realAdmins.clear();role=false;users=[];$('adminUsers').replaceChildren();$('adminDocuments').replaceChildren();$('adminJSON').value='{}';$('adminUID').value='';$('adminModal').classList.remove('show');}
+  function stop(){resetTag();resetDocument();browseVersion++;browseCursor=null;$('adminPath').value='';$('adminMore').hidden=true;session++;stops.forEach(fn=>fn());stops=[];badgeStops.forEach(fn=>fn());badgeStops.clear();profileBadges.clear();realAdmins.clear();role=false;users=[];$('adminUsers').replaceChildren();$('adminDocuments').replaceChildren();$('adminJSON').value='{}';$('adminUID').value='';$('adminModal').classList.remove('show');}
   function start(uid){stop();const active=session;
-    stops.push(onSnapshot(doc(db,'admins',uid),snap=>{if(active!==session)return;role=snap.exists();onRole(role);if(!role)$('adminModal').classList.remove('show');},e=>{role=false;onRole(false);notify(e.message);}));
+    stops.push(onSnapshot(doc(db,'admins',uid),snap=>{if(active!==session)return;role=snap.exists();onRole(role);if(!role){resetDocument();browseVersion++;$('adminJSON').value='{}';$('adminPath').value='';$('adminDocuments').replaceChildren();$('adminModal').classList.remove('show');}},e=>{role=false;onRole(false);notify(e.message);}));
     stops.push(onSnapshot(collection(db,'admins'),snap=>{realAdmins.clear();snap.forEach(d=>realAdmins.add(d.id));badges();renderUsers();},()=>{}));
 
     badges();

@@ -1,0 +1,27 @@
+name: Community post storage regression
+on:
+  pull_request:
+    paths:
+      - 'community.html'
+      - 'community-admin.js'
+      - 'community-post-storage.mjs'
+      - 'tests/community-post-storage.test.mjs'
+      - 'tests/community-admin-editor.test.mjs'
+      - 'tests/account-widget-signin.test.mjs'
+      - '.github/workflows/community-post-storage.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - run: node --input-type=module --check < community-admin.js
+      - run: |
+          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; const html=readFileSync("community.html","utf8"); writeFileSync("/tmp/community.mjs",html.match(/<script type="module">([\s\S]*?)<\/script>/)[1]);'
+          node --check /tmp/community.mjs
