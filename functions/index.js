@@ -57,7 +57,8 @@ exports.cleanupPostsOnCreate = onDocumentCreated(
           username: String(data.username || "unknown"),
           text: String(data.text || ""),
           createdAt: data.createdAt,
-          legacy: true
+          legacy: true,
+          ...(data.compressionDisabled === true ? {compressionDisabled: true} : {})
         });
         archived++;
       }

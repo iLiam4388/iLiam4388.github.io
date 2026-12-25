@@ -5,6 +5,7 @@ import {getFirestore,FieldValue} from "firebase-admin/firestore";
 import {trimAiChats,cleanupDeletedChats,imagePrefix,deleteR2Prefix} from "../payments-server/ai-retention.mjs";
 import {PUBLIC_CHAT_HISTORY,chatRetentionLimit,purgeOlderMessages,retainPosts} from "../payments-server/community-retention-core.mjs";
 
+import {compressExistingPost,textBytes} from "../community-post-storage.mjs";
 const raw=process.env.FIREBASE_SERVICE_ACCOUNT;
 if(!raw){
  console.error("Community retention failed: FIREBASE_SERVICE_ACCOUNT GitHub Actions secret is missing.");
@@ -32,7 +33,9 @@ async function retainLiamGPT(){
 }
 
 async function main(){
- console.log("Posts changed: "+await retainPosts(db,()=>FieldValue.delete(),{full:true}));
+ let compressedPosts=0,bytesSaved=0;
+ console.log("Posts changed: "+await retainPosts(db,()=>FieldValue.delete(),{full:true,compressText:compressExistingPost,onCompression:(before,after)=>{compressedPosts++;bytesSaved+=textBytes(before)-textBytes(after);}}));
+ console.log("Post compression: "+compressedPosts+" posts compressed; "+bytesSaved+" UTF-8 text bytes saved.");
  console.log("Public messages removed: "+await purgeOlderMessages(db,db.collection("publicChatMessages"),PUBLIC_CHAT_HISTORY));
  for await(const chat of db.collection("chats").stream()){
   const keep=chatRetentionLimit(chat.data().kind);

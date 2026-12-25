@@ -5,6 +5,10 @@ on:
       - 'community.html'
       - 'community-admin.js'
       - 'community-post-storage.mjs'
+      - 'scripts/community-retention.mjs'
+      - 'payments-server/community-retention-core.mjs'
+      - 'payments-server/community-retention-core.test.mjs'
+      - 'functions/index.js'
       - 'tests/community-post-storage.test.mjs'
       - 'tests/community-admin-editor.test.mjs'
       - 'tests/account-widget-signin.test.mjs'
@@ -20,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/*.test.mjs
+      - run: node --test tests/*.test.mjs payments-server/community-retention-core.test.mjs
       - run: node --input-type=module --check < community-admin.js
       - run: |
           node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; const html=readFileSync("community.html","utf8"); writeFileSync("/tmp/community.mjs",html.match(/<script type="module">([\s\S]*?)<\/script>/)[1]);'

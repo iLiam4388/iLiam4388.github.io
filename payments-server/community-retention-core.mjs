@@ -27,7 +27,8 @@ export async function purgeOlderMessages(db,ref,keep){
  }
  return removed;
 }
-export async function retainPosts(db,fieldDelete,{full=false}={}){
+export async function retainPosts(db,fieldDelete,{full=false,compressText=null,onCompression=()=>{}}={}){
+ const chooseText=async (text,data)=>compressText&&data.compressionDisabled!==true&&typeof text==='string'?await compressText(text):text;
  const posts=db.collection("posts");
  if(!full&&(await posts.count().get()).data().count<=ACTIVE_POSTS)return 0;
  let cursor=null,index=full?0:ACTIVE_POSTS,changed=0;
@@ -41,18 +42,40 @@ export async function retainPosts(db,fieldDelete,{full=false}={}){
    if(state==="active"){
     const data=post.data(),patch={};
     for(const k of ["imageUrl","videoUrl"])if(Object.prototype.hasOwnProperty.call(data,k))patch[k]=fieldDelete();
-    if(Object.keys(patch).length){await post.ref.update(patch);changed++;}
+    // The scheduled full sweep already has these snapshots; avoid an extra
+    // scan. Recheck each eligible record transactionally before writing.
+    const compressed=await chooseText(data.text,data);
+    if(compressed!==data.text){
+     const result=await db.runTransaction(async tx=>{
+      const current=await tx.get(post.ref);if(!current.exists)return {changed:false};
+      const latest=current.data(),next=await chooseText(latest.text,latest),update={};
+      for(const k of ["imageUrl","videoUrl"])if(Object.prototype.hasOwnProperty.call(latest,k))update[k]=fieldDelete();
+      if(next!==latest.text)update.text=next;
+      if(!Object.keys(update).length)return {changed:false};
+      tx.update(post.ref,update);return {changed:true,compressed:next!==latest.text,before:latest.text,after:next};
+     });
+     if(result.changed)changed++;
+     if(result.compressed)onCompression(result.before,result.after);
+    }else if(Object.keys(patch).length){await post.ref.update(patch);changed++;}
     continue;
    }
    if(state==="deleted"){await db.recursiveDelete(post.ref);changed++;continue;}
    const marked=await db.runTransaction(async tx=>{
-    const current=await tx.get(post.ref);if(!current.exists)return false;
-    const data=current.data(),clean=textOnly(data.text),allowed=new Set(["uid","username","text","createdAt","legacy"]);
-    if(data.legacy===true&&data.text===clean&&Object.keys(data).every(k=>allowed.has(k)))return false;
-    tx.set(post.ref,{uid:String(data.uid||""),username:String(data.username||"unknown"),text:clean,createdAt:data.createdAt,legacy:true,retentionPending:true});
-    return true;
+    const current=await tx.get(post.ref);if(!current.exists)return {changed:false};
+    const data=current.data(),clean=textOnly(data.text),next=await chooseText(clean,data),allowed=new Set(["uid","username","text","createdAt","legacy","compressionDisabled"]);
+    const compressed=next!==clean;
+    // Already-archived records only need a text update. Never delete their
+    // subcollections again merely because their caption was compressed.
+    if(data.legacy===true&&data.text===clean&&Object.keys(data).every(k=>allowed.has(k))){
+     if(!compressed)return {changed:false};
+     tx.update(post.ref,{text:next});return {changed:true,cleanup:false,compressed,before:clean,after:next};
+    }
+    tx.set(post.ref,{uid:String(data.uid||""),username:String(data.username||"unknown"),text:next,createdAt:data.createdAt,legacy:true,retentionPending:true,...(data.compressionDisabled===true?{compressionDisabled:true}:{})});
+    return {changed:true,cleanup:true,compressed,before:clean,after:next};
    });
-   if(!marked)continue;
+   if(!marked.changed)continue;
+   if(marked.compressed)onCompression(marked.before,marked.after);
+   if(!marked.cleanup){changed++;continue;}
    for(const child of ["votes","comments","images"])await db.recursiveDelete(post.ref.collection(child));
    // A failure keeps retentionPending set so a future sweep can retry.
    await db.runTransaction(async tx=>{const current=await tx.get(post.ref);if(current.exists&&current.data().retentionPending===true)tx.update(post.ref,{retentionPending:fieldDelete()});});
