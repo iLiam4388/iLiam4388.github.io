@@ -1,7 +1,8 @@
 // iLiam Firestore retention. Run only on a trusted server / GitHub Actions.
 // Never put the Firebase service-account key in browser JavaScript or this repository.
 import {initializeApp,cert} from "firebase-admin/app";
-import {getFirestore,FieldValue} from "firebase-admin/firestore";
+import {maintainChatStorage} from "./chat-storage.mjs";
+import {getFirestore,FieldValue,FieldPath} from "firebase-admin/firestore";
 import {trimAiChats,cleanupDeletedChats,imagePrefix,deleteR2Prefix} from "../payments-server/ai-retention.mjs";
 import {PUBLIC_CHAT_HISTORY,chatRetentionLimit,purgeOlderMessages,retainPosts} from "../payments-server/community-retention-core.mjs";
 
@@ -12,7 +13,8 @@ if(!raw){
  process.exit(1);
 }
 const key=JSON.parse(raw);
-initializeApp({credential:cert(key),projectId:key.project_id});
+const credential=cert(key);
+initializeApp({credential,projectId:key.project_id});
 const db=getFirestore();
 async function retainLiamGPT(){
  const configured=['R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','R2_BUCKET'].every(k=>process.env[k]);
@@ -32,7 +34,22 @@ async function retainLiamGPT(){
  console.log('LiamGPT retention: '+accounts+' accounts checked, '+cleaned+' image cleanups completed, '+pending+' pending'+(configured?'':' (R2 secrets not configured; AI service can retry)'));
 }
 
+async function chatStorage(){
+ if(key.project_id!=="iliam-4d0c9")throw Error("Unexpected iLiam project");
+ const token=await credential.getAccessToken();
+ const metadata=await fetch("https://firestore.googleapis.com/v1/projects/iliam-4d0c9/databases/(default)",{
+  headers:{authorization:"Bearer "+token.access_token},signal:AbortSignal.timeout(15000),redirect:"error"
+ });
+ if(!metadata.ok)throw Error("Cannot verify Firestore database: "+metadata.status);
+ const {type,databaseEdition}=await metadata.json();
+ if(type!=="FIRESTORE_NATIVE"||!["STANDARD","ENTERPRISE"].includes(databaseEdition))throw Error("Unsupported Firestore database");
+ console.log("Firestore edition: "+databaseEdition);
+ const result=await maintainChatStorage(db,FieldPath.documentId(),chatRetentionLimit,PUBLIC_CHAT_HISTORY);
+ console.log("Chat storage complete. Estimated payload bytes saved: "+result.saved+". Ended call documents removed: "+result.removed);
+}
+
 async function main(){
+ if(process.argv.includes("--storage-only"))return chatStorage();
  let compressedPosts=0,bytesSaved=0;
  console.log("Posts changed: "+await retainPosts(db,()=>FieldValue.delete(),{full:true,compressText:compressExistingPost,onCompression:(before,after)=>{compressedPosts++;bytesSaved+=textBytes(before)-textBytes(after);}}));
  console.log("Post compression: "+compressedPosts+" posts compressed; "+bytesSaved+" UTF-8 text bytes saved.");
@@ -42,6 +59,7 @@ async function main(){
   await purgeOlderMessages(db,chat.ref.collection("messages"),keep);
  }
  await retainLiamGPT();
+ await chatStorage();
  console.log("Community retention finished");
 }
 main().catch(e=>{console.error("Community retention failed",e);process.exitCode=1;});

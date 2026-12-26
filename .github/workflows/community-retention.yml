@@ -1,6 +1,9 @@
 name: iLiam Community retention
 
 on:
+  push:
+    branches: [main]
+    paths: ["scripts/chat-storage.mjs"]
   schedule:
     - cron: "2,32 * * * *"
   workflow_dispatch:
@@ -24,7 +27,13 @@ jobs:
       - name: Install Firebase Admin SDK
         working-directory: scripts
         run: npm install --omit=dev --no-package-lock
+      - name: Check chat storage and run only the newly deployed maintenance
+        if: github.event_name == 'push'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/community-retention.mjs --storage-only
       - name: Archive posts, trim messages and LiamGPT conversations
+        if: github.event_name != 'push'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
