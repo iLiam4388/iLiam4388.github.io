@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'community.html'
+      - 'community-media.js'
+      - 'tests/community-media-upload.test.mjs'
       - 'community-admin.js'
       - 'community-post-storage.mjs'
       - 'scripts/community-retention.mjs'
