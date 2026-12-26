@@ -23,7 +23,7 @@ export async function stagePostImages(batch,postRef,items){
   const blob=await prepareSharedImage(entry?.blob);
   const id=crypto.randomUUID(),url='shared:'+postRef.id+':'+id;
   batch.set(doc(postRef,'images',id),{mime:blob.type,bytes:Bytes.fromUint8Array(new Uint8Array(await blob.arrayBuffer()))});
-  await put(url,{blob,duration:0}).catch(()=>{});
+  void put(url,{blob,duration:0}).catch(()=>{});
   result.push({...item,url});
  }
  return result;
@@ -77,10 +77,28 @@ async function readSharedImage(m){
  return entry;
 }
 function http(u){try{const a=new URL(u);return ['https:','http:'].includes(a.protocol)?a.href:'';}catch{return '';}}
+// Images are publishable even when Safari or a private browser cannot open
+// IndexedDB. Keep a bounded, in-page draft cache; persistent caching is optional.
+const pendingImages=new Map(),MAX_PENDING_IMAGES=64;
+function rememberImage(k,v){if(pendingImages.size>=MAX_PENDING_IMAGES)pendingImages.delete(pendingImages.keys().next().value);pendingImages.set(k,v);}
+function deadline(task,ms,message){let timer;return Promise.race([task,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms);})]).finally(()=>clearTimeout(timer));}
 let opening;
-function db(){return opening||=(new Promise((resolve,reject)=>{const r=indexedDB.open('iliam-media-v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('media');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);}));}
-async function disk(mode,work){const d=await db();return new Promise((resolve,reject)=>{const t=d.transaction('media',mode),q=work(t.objectStore('media'));let value;q.onsuccess=()=>value=q.result;t.oncomplete=()=>resolve(value);t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error('Browser storage unavailable'));});}
-const get=k=>disk('readonly',s=>s.get(k)),put=(k,v)=>disk('readwrite',s=>s.put(v,k));
+function db(){
+ if(opening)return opening;
+ opening=new Promise((resolve,reject)=>{
+  let finished=false;
+  const r=indexedDB.open('iliam-media-v1',1);
+  const fail=error=>{if(finished)return;finished=true;clearTimeout(timer);reject(error||Error('Browser storage unavailable.'));};
+  const timer=setTimeout(()=>fail(Error('Browser storage timed out.')),5000);
+  r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('media'))r.result.createObjectStore('media');};
+  r.onblocked=()=>fail(Error('Browser storage is busy. Close other iLiam tabs and try again.'));
+  r.onerror=()=>fail(r.error);
+  r.onsuccess=()=>{const d=r.result;if(finished){d.close();return;}finished=true;clearTimeout(timer);d.onversionchange=()=>{d.close();opening=null;};resolve(d);};
+ }).catch(error=>{opening=null;throw error;});
+ return opening;
+}
+async function disk(mode,work){const d=await db();return deadline(new Promise((resolve,reject)=>{const t=d.transaction('media',mode),q=work(t.objectStore('media'));let value;q.onsuccess=()=>value=q.result;t.oncomplete=()=>resolve(value);t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error('Browser storage unavailable'));}),5000,'Browser storage timed out.');}
+const get=k=>pendingImages.has(k)?Promise.resolve(pendingImages.get(k)):disk('readonly',s=>s.get(k)),put=(k,v)=>disk('readwrite',s=>s.put(v,k));
 function node(kind){const n=el(kind==='Image'?'img':'video');if(kind==='Image')n.alt='Media';else{n.controls=true;n.playsInline=true;n.preload='metadata';}return n;}
 function load(n,url,kind){return new Promise((ok,fail)=>{const timer=setTimeout(()=>fail(Error('Media load timed out')),15000);n.addEventListener(kind==='Image'?'load':'loadedmetadata',()=>{clearTimeout(timer);ok();},{once:true});n.addEventListener('error',()=>{clearTimeout(timer);fail(Error('Unsupported or unavailable media'));},{once:true});n.src=url;});}
 async function inspect(blob,kind){if(!blob?.size||blob.size>(kind==='Image'?IMAGE_MAX:MAX)||!(kind==='Image'?/^image\/(jpeg|png|webp|gif|avif|bmp|heic|heif)$/i.test(blob.type):blob.type.startsWith('video/')))throw Error('Choose a supported '+kind.toLowerCase()+(kind==='Image'?' under 100 MB.':' under 20 MB.'));const u=URL.createObjectURL(blob),n=node(kind);try{await load(n,u,kind);if(kind==='Video'&&(!Number.isFinite(n.duration)||n.duration<=0||n.duration>60))throw Error('Videos must be 60 seconds or shorter.');return kind==='Video'?n.duration:0;}finally{n.removeAttribute('src');if(kind==='Video')n.load();URL.revokeObjectURL(u);}}
@@ -331,7 +349,29 @@ function openStockPanel(kind,d,panel,add){
  panel.append(field,btn('Search',search),el('p','SafeSearch is on. Search online images, memes and stock media; video results currently use the approved collection.'),status,results,tail);
  removal.observe(panel,{childList:true});d.addEventListener('close',dispose,{once:true});field.focus();search();
 }
-export function openMediaPicker(kind,onAdd,initialSource=''){const {d,body,close}=dialog('Add '+kind),choices=el('div',undefined,'cm-media-options'),panel=el('div');body.append(el('p','Choose where to get your '+kind.toLowerCase()+'. Each option works a little differently.','cm-picker-intro'),choices,panel);const option=(label,description,fn)=>{const b=btn('',fn);b.className='cm-media-option';b.append(el('strong',label),el('span',description));return b;};const add=m=>{if(d.open){onAdd(m);close();}};function file(camera){const input=el('input');input.type='file';input.accept=kind==='Image'?'image/*,.png,.jpg,.jpeg,.webp,.heic,.heif,.bmp,.gif,.avif':'video/*';if(camera)input.setAttribute('capture','environment');input.style.position='absolute';input.style.opacity='0';input.style.width='1px';input.style.height='1px';panel.append(input);input.onchange=async()=>{const f=input.files?.[0];if(!f){input.remove();return;}const status=el('p','Processing '+kind.toLowerCase()+'…');status.setAttribute('role','status');panel.append(status);try{const blob=kind==='Image'?await prepareImage(f):f,duration=await inspect(blob,kind),url='local:'+crypto.randomUUID();await put(url,{blob,duration});add({kind,url});}catch(e){alert('Could not add '+kind.toLowerCase()+': '+e.message);}finally{status.remove();input.remove();}};input.click();}
+export function openMediaPicker(kind,onAdd,initialSource=''){const {d,body,close}=dialog('Add '+kind),choices=el('div',undefined,'cm-media-options'),panel=el('div');body.append(el('p','Choose where to get your '+kind.toLowerCase()+'. Each option works a little differently.','cm-picker-intro'),choices,panel);const option=(label,description,fn)=>{const b=btn('',fn);b.className='cm-media-option';b.append(el('strong',label),el('span',description));return b;};const add=m=>{if(d.open){onAdd(m);close();}};function file(camera){
+ panel.replaceChildren();
+ const input=el('input'),status=el('p','Choose a file below.');input.type='file';input.accept=kind==='Image'?'image/*,.png,.jpg,.jpeg,.webp,.heic,.heif,.bmp,.gif,.avif':'video/*';
+ input.setAttribute('aria-label',camera?'Capture '+kind.toLowerCase():'Choose '+kind.toLowerCase()+' file');
+ if(camera)input.setAttribute('capture','environment');
+ status.setAttribute('role','status');panel.append(input,status);
+ input.onchange=async()=>{
+  const f=input.files?.[0];if(!f)return;
+  input.disabled=true;status.textContent='Processing '+kind.toLowerCase()+'…';
+  try{
+   const blob=kind==='Image'?await deadline(prepareImage(f),45000,'Image processing timed out. Try a smaller image.'):f;
+   const duration=kind==='Image'?0:await inspect(blob,kind),url='local:'+crypto.randomUUID(),entry={blob,duration};
+   if(!d.open||!input.isConnected)return;
+   if(kind==='Image'){rememberImage(url,entry);void put(url,entry).catch(()=>{});}
+   else await put(url,entry);
+   if(d.open&&input.isConnected)add({kind,url});
+  }catch(e){status.textContent='Could not add '+kind.toLowerCase()+': '+(e?.message||'Unknown error')+' Choose another file to retry.';}
+  finally{input.disabled=false;input.value='';}
+ };
+ // Keep the native file control visible so choosing a file works even if the
+ // browser ignores the programmatic click, including mobile Safari.
+ try{input.click();}catch{}
+}
 choices.append(option('Upload from device',kind==='Image'?'Choose a file. It will sync when you publish your post.':'Choose a file from your device. Only this browser can view it.',()=>file(false)),option(kind==='Image'?'Take photo':'Record video',kind==='Image'?'Take a new picture. It will sync when you publish your post.':'Record a new clip with your camera. Saved on this browser only.',()=>file(true)),option('Upload from URL (OG method)','Paste a direct media link to share it with other users.',()=>{panel.replaceChildren();const field=el('input'),status=el('p');field.type='url';field.placeholder='https://…';panel.append(field,btn('Add link',async()=>{const url=http(field.value.trim());if(!url){status.textContent='Enter a valid HTTP(S) URL.';return;}try{if(kind==='Video'){status.textContent='Checking duration…';await checkVideo({url});}add({kind,url});}catch(e){status.textContent=e.message+' Use a direct video file URL.';}}),status);field.focus();}),option('Browse stock '+(kind==='Image'?'images':'videos'),kind==='Image'?'Search online images and memes with SafeSearch enabled.':'Find clips from the approved stock video collection.',()=>openStockPanel(kind,d,panel,add)));choices.append(option('Liam Library','Browse community '+(kind==='Image'?'images':'videos')+' or submit your own for moderator approval.',()=>openLeonLibrary(d,panel,add,stockBlocked,kind)));if(initialSource==='stock')choices.children[3]?.click();if(initialSource==='library')choices.lastElementChild?.click();body.append(el('p','Uploaded photos sync when posted. URL images display automatically. Device images: up to 100 MB before compression; images are converted to PNG and compressed to 256 KiB; animated GIFs become static. Device videos remain local (up to 60 seconds).'));}
 // Standalone static drawings. No source media or rendered sketch upload.
 export function openSketch(onSave,existing){
