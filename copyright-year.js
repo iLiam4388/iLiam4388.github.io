@@ -21,179 +21,182 @@
   }
 })();
 
-// BEGIN CHATGPT-MANAGED SEASONAL DECORATION — Christmas 2026
-// Edition: December 18–25, 2026 (America/Los_Angeles).
-// ChatGPT removes this entire static block after the celebration; no site date checker.
-(function decorateChristmas2026() {
+// BEGIN CHATGPT-MANAGED SEASONAL DECORATION — New Year 2027
+// Edition: December 25, 2026 – January 5, 2027 inclusive (America/Los_Angeles).
+// ChatGPT removes this entire static block after January 5; no site date checker.
+(function decorateNewYear2027() {
   "use strict";
   const id = "iliam-seasonal-decoration";
   if (!document.body || document.getElementById(id) || window.top !== window.self) return;
+  const page = window.location.pathname.split("/").pop() || "index.html";
+  const eligible = new Set(["index.html","photos.html","videos.html","downloads.html","store.html",
+    "community.html","games.html","other.html","liam-coins.html"]);
+  if (!eligible.has(page)) return;
 
+  // Artwork: original midnight-blue, silver and champagne-gold hanging ornaments.
+  const leftArt = `<svg class="ornament" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 88" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="ny-gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff5b8"/><stop offset=".55" stop-color="#f0c567"/><stop offset="1" stop-color="#b37b31"/></linearGradient>
+    <linearGradient id="ny-blue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#dffbff"/><stop offset=".5" stop-color="#77c9ed"/><stop offset="1" stop-color="#3274aa"/></linearGradient></defs>
+    <path d="M0 4Q46 24 90 7T160 3" stroke="#d4b36b" stroke-width="1.5" fill="none"/>
+    <g stroke="#eacf88" fill="none" stroke-width="1.3"><path d="M23 13V30M75 12V22M129 4V22"/>
+      <path d="M5 8q6 10 0 15t4 10M150 7q-8 13-2 20t-5 13" stroke="#9bdbff" stroke-width="2"/>
+    </g>
+    <g fill="#fce7ad"><circle cx="9" cy="8" r="2.7"/><circle cx="38" cy="14" r="2.7"/><circle cx="58" cy="15" r="2.7"/><circle cx="102" cy="6" r="2.7"/><circle cx="148" cy="2" r="2.7"/></g>
+    <circle cx="75" cy="50" r="25" fill="#14263d" stroke="url(#ny-gold)" stroke-width="2.6"/>
+    <circle cx="75" cy="50" r="20.5" fill="none" stroke="#7095b6" stroke-width=".7"/>
+    <g stroke="#f9df94" stroke-width="1.4" stroke-linecap="round">
+      <path d="M75 32v5m0 26v5M57 50h5m26 0h5M62 37l3 3m20 20 3 3M62 63l3-3m20-20 3-3"/>
+      <path d="M75 51V34M75 51l2-14" stroke-width="2.5"/>
+    </g><circle cx="75" cy="51" r="2.4" fill="#fff1bb"/>
+    <path d="m23 31 5 13 14 1-11 9 4 14-12-8-12 8 4-14L4 45l14-1Z" fill="url(#ny-blue)" stroke="#e3faff" stroke-width="1.2"/>
+    <g transform="translate(129 42)" stroke="url(#ny-gold)" stroke-linecap="round" stroke-width="2.2">
+      <path d="M0-18v12m0 12v12M-18 0h12m12 0h12M-13-13l8 8m10 10 8 8m0-26-8 8M-5 5l-8 8"/>
+      <circle r="3.2" fill="#ffdf8f" stroke="none"/>
+    </g>
+    <g fill="#bcecff"><path d="m47 74 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/><path d="m112 66 1.5 4.5 4.5 1.5-4.5 1.5-1.5 4.5-1.5-4.5-4.5-1.5 4.5-1.5Z"/></g>
+  </svg>`;
+  const rightArt = `<svg class="ornament" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 88" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="ny-silver" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f6fdff"/><stop offset=".5" stop-color="#b1e6fa"/><stop offset="1" stop-color="#5d93c1"/></linearGradient>
+    <linearGradient id="ny-amber" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff3c0"/><stop offset=".5" stop-color="#eabf61"/><stop offset="1" stop-color="#a66a2d"/></linearGradient></defs>
+    <path d="M0 3Q35-3 70 7T160 4" stroke="#d4b36b" stroke-width="1.5" fill="none"/>
+    <g stroke="#dec27e" stroke-width="1.3" fill="none"><path d="M31 4V22M85 12V26M137 13V30"/>
+      <path d="M10 6q8 13 0 20t5 13M155 10q-6 9 1 15t-4 10" stroke="#a7deff" stroke-width="2"/>
+    </g>
+    <g fill="#f9e4a7"><circle cx="12" cy="4" r="2.5"/><circle cx="58" cy="8" r="2.7"/><circle cx="102" cy="15" r="2.7"/><circle cx="122" cy="14" r="2.7"/><circle cx="151" cy="8" r="2.7"/></g>
+    <g transform="translate(31 42)" stroke="url(#ny-silver)" stroke-linecap="round" stroke-width="2.2"><path d="M0-18v12m0 12v12M-18 0h12m12 0h12M-13-13l8 8m10 10 8 8m0-26-8 8M-5 5l-8 8"/><circle r="3.2" fill="#e9faff" stroke="none"/></g>
+    <g transform="translate(85 52)"><path d="M-13-21h26v38q-13 14-26 0Z" fill="#1b3652" stroke="url(#ny-amber)" stroke-width="2"/>
+      <path d="M-13-16H13M-13 12H13M0-18V20" stroke="#9bc5de" stroke-width="1" opacity=".7"/>
+      <path d="m0-9 3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1Z" fill="url(#ny-amber)"/>
+      <path d="M-13-20Q-27-31-18-32T0-20Q20-34 21-26T13-20" stroke="#d5eaff" stroke-width="2" fill="none"/>
+    </g>
+    <path d="m137 31 5 13 14 1-11 9 4 14-12-8-12 8 4-14-11-9 14-1Z" fill="url(#ny-amber)" stroke="#fff1bd" stroke-width="1.2"/>
+    <g fill="#f5df9d"><path d="m113 74 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/><path d="m48 66 1.5 4.5 4.5 1.5-4.5 1.5-1.5 4.5-1.5-4.5-4.5-1.5 4.5-1.5Z"/></g>
+  </svg>`;
+  const labelText = "Happy New Year 2027";
   const host = document.createElement("div");
   host.id = id;
-  host.dataset.seasonalEvent = "christmas-2026";
-  const root = host.attachShadow({ mode: "open" });
-  root.innerHTML = `
-    <style>
-      :host {
-        all: initial;
-        display: block;
-        box-sizing: border-box;
-        position: fixed;
-        inset: var(--iliam-seasonal-top, 0px) 0 auto;
-        height: 0;
-        z-index: 100;
-        pointer-events: none;
-      }
-      .seasonal-ribbon {
-        display: grid;
-        grid-template-columns: min(31%, clamp(96px, 20vw, 160px)) minmax(0, 1fr) min(31%, clamp(96px, 20vw, 160px));
-        align-items: start;
-        height: 0;
-        overflow: visible;
-        text-align: center;
-        pointer-events: none;
-      }
-      .ornament {
-        display: block;
-        width: 100%;
-        height: auto;
-        overflow: visible;
-        filter: drop-shadow(0 2px 3px #0009);
-      }
-      .label {
-        box-sizing: border-box;
-        justify-self: center;
-        width: max-content;
-        max-width: 100%;
-        font: 700 clamp(14px, 2.6vw, 17px)/1.3 Georgia, "Times New Roman", serif;
-        letter-spacing: .025em;
-        margin: 0;
-        padding: 4px 8px;
-        overflow-wrap: anywhere;
-        color: #fff5db;
-        background: #173a30;
-        border: 1px solid #d9b76b;
-        border-top: 0;
-        border-radius: 0 0 10px 10px;
-        box-shadow: 0 2px 6px #0005;
-      }
-      @media (forced-colors: active) {
-        .label { background: Canvas; color: CanvasText; border-color: CanvasText; }
-        .ornament { forced-color-adjust: none; }
-      }
-      @media print { :host { display: none; } }
-    </style>
-    <div class="seasonal-ribbon">
-      <svg class="ornament" viewBox="0 0 160 82" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
-        <defs>
-          <linearGradient id="x26-red" x1="0" y1="0" x2="1" y2="1">
-            <stop stop-color="#ff7a78"/><stop offset=".4" stop-color="#c92d3b"/><stop offset="1" stop-color="#6f1427"/>
-          </linearGradient>
-          <linearGradient id="x26-green" x1="0" y1="0" x2="1" y2="1">
-            <stop stop-color="#8be0a9"/><stop offset=".42" stop-color="#2d9774"/><stop offset="1" stop-color="#125945"/>
-          </linearGradient>
-        </defs>
-        <path d="M0 5 Q43 27 84 7 Q117 -6 160 0" fill="none" stroke="#397c65" stroke-width="7" stroke-linecap="round"/>
-        <g fill="none" stroke="#9acba2" stroke-width="2.2" stroke-linecap="round">
-          <path d="M6 8 3 1 M12 11 4 18 M21 13 15 3 M28 15 17 23 M39 17 33 6 M47 17 39 27 M58 15 54 5 M66 13 62 24 M76 10 71 0 M85 8 82 18 M99 4 94 13 M115 2 112 10"/>
-        </g>
-        <path d="M0 15 Q35 32 66 19 Q104 3 148 5" fill="none" stroke="#bea15f" stroke-width="1.2"/>
-        <g stroke="#f8e4a9" stroke-width=".7">
-          <circle cx="10" cy="19" r="3" fill="#ffb65c"/><circle cx="32" cy="24" r="3.2" fill="#ff7776"/>
-          <circle cx="55" cy="22" r="3" fill="#fff3bc"/><circle cx="79" cy="15" r="3" fill="#82d6a1"/>
-          <circle cx="104" cy="8" r="3" fill="#ffb65c"/><circle cx="131" cy="5" r="2.6" fill="#fff3bc"/>
-        </g>
-        <g stroke="#f6d58b" stroke-width="1.3" fill="none">
-          <path d="M28 18 V34 M75 16 V25 M119 8 V27"/>
-          <path d="M24 34 Q28 28 32 34 M71 25 Q75 19 79 25 M115 27 Q119 21 123 27"/>
-        </g>
-        <g stroke="#f6d58b" stroke-width="1.4">
-          <circle cx="28" cy="54" r="17.5" fill="url(#x26-red)"/>
-          <path d="M11 52 Q28 63 45 52 M12 48 Q28 59 44 48" fill="none" stroke="#ffe4a2"/>
-          <rect x="23" y="33" width="10" height="5" rx="1.5" fill="#dcb466"/>
-          <circle cx="75" cy="51" r="22" fill="url(#x26-green)"/>
-          <path d="M53 50 Q75 67 97 50 M56 43 Q75 56 94 43" fill="none" stroke="#f5dfae"/>
-          <path d="M75 31 V70 M65 34 Q78 51 65 68 M85 34 Q72 51 85 68" fill="none" opacity=".5"/>
-          <rect x="69" y="25" width="12" height="6" rx="2" fill="#dcb466"/>
-          <path d="M119 29 122 39 132 39 124 45 127 55 119 49 111 55 114 45 106 39 116 39Z" fill="#ffd982"/>
-        </g>
-        <g stroke="#fff4d6" stroke-linecap="round" opacity=".8">
-          <path d="M20 45 Q23 41 26 41 M63 40 Q67 35 72 35" fill="none" stroke-width="2"/>
-          <path d="M46 67v8m-4-4h8 M138 28v8m-4-4h8 M102 65v6m-3-3h6" stroke-width="1.5"/>
-        </g>
-      </svg>
-      <p class="label">Christmas 2026</p>
-      <svg class="ornament" viewBox="0 0 160 82" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
-        <defs>
-          <linearGradient id="x26-gold" x1="0" y1="0" x2="1" y2="1">
-            <stop stop-color="#fff1b6"/><stop offset=".5" stop-color="#d9ab53"/><stop offset="1" stop-color="#8a562b"/>
-          </linearGradient>
-          <linearGradient id="x26-berry" x1="0" y1="0" x2="1" y2="1">
-            <stop stop-color="#ff9484"/><stop offset=".5" stop-color="#b32c3e"/><stop offset="1" stop-color="#73172e"/>
-          </linearGradient>
-        </defs>
-        <path d="M0 0 Q41 -6 76 7 Q117 27 160 5" fill="none" stroke="#397c65" stroke-width="7" stroke-linecap="round"/>
-        <g fill="none" stroke="#9acba2" stroke-width="2.2" stroke-linecap="round">
-          <path d="M45 2 48 10 M61 4 66 13 M75 8 78 18 M84 10 89 0 M94 13 98 24 M102 15 106 5 M113 17 121 27 M121 17 127 6 M132 15 143 23 M139 13 145 3 M148 11 156 18 M154 8 157 1"/>
-        </g>
-        <path d="M12 5 Q56 3 94 19 Q125 32 160 15" fill="none" stroke="#bea15f" stroke-width="1.2"/>
-        <g stroke="#f8e4a9" stroke-width=".7">
-          <circle cx="29" cy="5" r="2.6" fill="#fff3bc"/><circle cx="56" cy="8" r="3" fill="#ffb65c"/>
-          <circle cx="81" cy="15" r="3" fill="#82d6a1"/><circle cx="105" cy="22" r="3" fill="#fff3bc"/>
-          <circle cx="128" cy="24" r="3.2" fill="#ff7776"/><circle cx="150" cy="19" r="3" fill="#ffb65c"/>
-        </g>
-        <g fill="none" stroke="#f6d58b" stroke-width="1.3">
-          <path d="M43 8 V27 M86 16 V29 M132 20 V34"/>
-          <path d="M39 27 Q43 21 47 27 M82 29 Q86 23 90 29 M128 34 Q132 28 136 34"/>
-        </g>
-        <g stroke="#f6d58b" stroke-width="1.4">
-          <path d="M43 29 47 40 59 40 49 47 53 59 43 52 33 59 37 47 27 40 39 40Z" fill="url(#x26-gold)"/>
-          <path d="M85 30 C73 30 69 43 69 52 Q68 58 63 61 Q85 69 107 61 Q102 56 101 52 C101 43 97 30 85 30Z" fill="url(#x26-gold)"/>
-          <path d="M64 61 Q85 55 106 61 Q85 70 64 61Z" fill="#94602b"/>
-          <circle cx="85" cy="67" r="4.5" fill="#f4d68b"/>
-          <path d="M85 30 C66 15 65 32 85 33 C104 16 106 32 85 33Z" fill="#c93c48"/>
-          <path d="m85 32-11 10 6-1 2 4 4-10 5 10 3-4 5 1-12-10" fill="#bb2f40"/>
-          <circle cx="132" cy="54" r="17.5" fill="url(#x26-berry)"/>
-          <path d="M115 53 Q132 64 149 53 M116 48 Q132 59 148 48" fill="none" stroke="#ffe4a2"/>
-          <rect x="127" y="33" width="10" height="5" rx="1.5" fill="#dcb466"/>
-        </g>
-        <g stroke="#fff4d6" stroke-linecap="round" opacity=".8">
-          <path d="M75 45 Q76 38 81 35 M124 45 Q127 41 130 41" fill="none" stroke-width="2"/>
-          <path d="M21 28v8m-4-4h8 M112 67v8m-4-4h8 M56 65v6m-3-3h6" stroke-width="1.5"/>
-        </g>
-      </svg>
-    </div>`;
-  // Like the Hanukkah trim, this fixed overlay never consumes layout space.
-  // Keep it beneath the sticky Games navigation and the Other page's menu
-  // when those controls occupy the top of the viewport.
-  const page = window.location.pathname.split("/").pop();
-  const topControls = page === "games.html" ? document.querySelector("header")
-    : page === "other.html" ? document.querySelector(".hidden-menu") : null;
+  host.dataset.seasonalEvent = "new-year-2027";
+  const root = host.attachShadow({mode:"open"});
+  root.innerHTML = `<style>
+    :host{all:initial;display:block;position:fixed;inset:var(--iliam-seasonal-top,0px) 0 auto;height:0;z-index:100;pointer-events:none}
+    .trim{display:grid;grid-template-columns:min(29%,clamp(96px,20vw,160px)) minmax(0,1fr) min(29%,clamp(96px,20vw,160px));height:0;align-items:start;overflow:visible;text-align:center;pointer-events:none}
+    .ornament{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 2px 3px #0009)}
+    .label{box-sizing:border-box;justify-self:center;max-width:100%;width:max-content;margin:0;padding:5px 10px;color:#ffe8a6;background:#102840;border:1px solid #cfaf60;border-top:0;border-radius:0 0 10px 10px;box-shadow:0 2px 7px #0007;font:700 clamp(13px,2.6vw,17px)/1.25 Georgia,"Times New Roman",serif;letter-spacing:.025em;overflow-wrap:anywhere}
+    .fireworks{position:fixed;inset:0;width:100vw;height:100vh;display:block;pointer-events:none;opacity:.9}
+    @media (prefers-reduced-motion:reduce){.fireworks{display:none}}
+    @media (forced-colors:active){.label{background:Canvas;color:CanvasText;border-color:CanvasText}.ornament{forced-color-adjust:none}}
+    @media print{:host{display:none}}
+  </style><div class="trim">${leftArt}<p class="label">${labelText}</p>${rightArt}</div>`;
   document.body.append(host);
-  if (topControls) {
-    const positionTrim = () => {
-      const bottom = Math.max(0, topControls.getBoundingClientRect().bottom);
-      host.style.setProperty("--iliam-seasonal-top", Math.ceil(bottom) + "px");
-    };
+
+  // Avoid the site's top controls; keep the original layout and interaction targets intact.
+  const controls = page === "games.html" ? document.querySelector("header")
+    : page === "other.html" ? document.querySelector(".hidden-menu") : null;
+  if (controls) {
+    const positionTrim = () => host.style.setProperty("--iliam-seasonal-top",
+      Math.ceil(Math.max(0,controls.getBoundingClientRect().bottom))+"px");
     positionTrim();
-    window.addEventListener("resize", positionTrim, { passive: true });
-    if (typeof ResizeObserver === "function") {
-      const observer = new ResizeObserver(positionTrim);
-      observer.observe(topControls);
-    }
-    if (page === "other.html") {
-      // Coalesce scroll events; the trim returns to the top when the menu scrolls away.
-      let framePending = false;
-      window.addEventListener("scroll", () => {
-        if (framePending) return;
-        framePending = true;
-        window.requestAnimationFrame(() => {
-          framePending = false;
-          positionTrim();
-        });
-      }, { passive: true });
+    window.addEventListener("resize",positionTrim,{passive:true});
+    if (typeof ResizeObserver === "function") new ResizeObserver(positionTrim).observe(controls);
+    if(page === "other.html"){
+      let pending=false;
+      window.addEventListener("scroll",()=>{if(!pending){pending=true;window.requestAnimationFrame(()=>{pending=false;positionTrim();});}},{passive:true});
     }
   }
+
+  // FIREWORKS_RENDERER_BEGIN — deterministic, shared by the video preview.
+  const showDuration=6.2;
+  const palette=["#ffe5a0","#efbd60","#8bd9ff","#d7f6ff","#ce9aff","#f7acc7"];
+  const cues=[
+    [.24,.17,.30,0,1.00],[.60,.81,.27,2,.92],[1.12,.39,.21,4,.84],
+    [1.67,.66,.39,1,1.04],[2.20,.24,.46,3,.85],[2.64,.79,.46,5,.91],
+    [3.22,.47,.27,0,1.12],[3.44,.15,.35,2,.82],[3.66,.85,.31,4,.88]
+  ];
+  function seedRandom(seed){let s=seed>>>0;return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
+  const bursts=cues.map(([start,x,y,color,size],i)=>{
+    const rand=seedRandom(202701+i*7919);
+    const sparks=Array.from({length:52},(_,j)=>({
+      a:(j/52)*Math.PI*2+(rand()-.5)*.16,
+      v:(.67+rand()*.48)*size, delay:rand()*.08, length:.06+rand()*.14,
+      color:palette[(color+(j%11===0?1:0))%palette.length],radius:.7+rand()*1.1
+    }));
+    return {start,x,y,color:palette[color],sparks};
+  });
+  function drawFireworks(ctx,t,w,h){
+    ctx.clearRect(0,0,w,h);
+    const scale=Math.min(w,h)*.245, launch=.64;
+    const path=(x1,y1,x2,y2,color,alpha,width)=>{
+      ctx.globalAlpha=Math.max(0,Math.min(1,alpha));ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap="round";
+      ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+    };
+    const dot=(x,y,r,color,alpha)=>{
+      ctx.globalAlpha=Math.max(0,Math.min(1,alpha));ctx.fillStyle=color;
+      ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+    };
+    for(const b of bursts){
+      const age=t-b.start, cx=b.x*w,cy=b.y*h;
+      if(age<0||age>2.5)continue;
+      if(age<launch){
+        const u=age/launch, px=cx+(cx-w*.5)*.13*(1-u),py=h*.98-(h*.98-cy)*u;
+        const back=Math.max(0,u-.17), bx=cx+(cx-w*.5)*.13*(1-back),by=h*.98-(h*.98-cy)*back;
+        path(bx,by,px,py,b.color,.48*u,2.1);
+        dot(px,py,1.6,b.color,.85*u);
+        continue;
+      }
+      const at=age-launch;
+      for(const s of b.sparks){
+        const dt=at-s.delay;if(dt<0||dt>1.7)continue;
+        const alpha=Math.pow(Math.max(0,1-dt/1.7),1.6)*Math.min(1,dt/.10);
+        const pos=d=>{const dist=scale*s.v*(1-Math.exp(-2.4*d));return [cx+Math.cos(s.a)*dist,cy+Math.sin(s.a)*dist+scale*.32*d*d];};
+        const [x,y]=pos(dt),[tx,ty]=pos(Math.max(0,dt-s.length));
+        path(tx,ty,x,y,s.color,alpha*.56,Math.max(.6,s.radius*.85));
+        dot(x,y,s.radius,s.color,alpha*.86);
+      }
+    }
+    ctx.globalAlpha=1;
+  }
+  // FIREWORKS_RENDERER_END
+
+  // One 6.2-second show per browser tab/session; no repeat on internal navigation.
+  // The canvas is removed entirely when it finishes, leaving only regular trim.
+  const motion = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  const sessionKey="iliam:new-year-2027:fireworks-seen";
+  if(motion?.matches || document.hidden) return;
+  let seen=false;
+  try{seen=window.sessionStorage.getItem(sessionKey)==="1";}catch(_){if(page!=="index.html")return;}
+  if(seen)return;
+  const canvas=document.createElement("canvas");
+  canvas.className="fireworks";canvas.setAttribute("aria-hidden","true");
+  const ctx=canvas.getContext("2d");
+  if(!ctx)return;
+  root.prepend(canvas);
+  let w=1,h=1,frame=0,started=null,finished=false;
+  const resize=()=>{
+    w=Math.max(1,window.innerWidth);h=Math.max(1,window.innerHeight);
+    const density=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(1500000/(w*h)));
+    canvas.width=Math.max(1,Math.round(w*density));canvas.height=Math.max(1,Math.round(h*density));
+    ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
+  };
+  const finish=()=>{
+    if(finished)return;finished=true;
+    window.cancelAnimationFrame(frame);
+    canvas.remove();
+    window.removeEventListener("resize",resize);
+    document.removeEventListener("visibilitychange",hidden);
+    motion?.removeEventListener?.("change",motionChanged);
+  };
+  const hidden=()=>{if(document.hidden)finish();},motionChanged=()=>{if(motion.matches)finish();};
+  const animate=now=>{
+    if(finished)return;
+    if(started===null){started=now;try{window.sessionStorage.setItem(sessionKey,"1");}catch(_){}}
+    const t=(now-started)/1000;
+    if(t>=showDuration){finish();return;}
+    drawFireworks(ctx,t,w,h);frame=window.requestAnimationFrame(animate);
+  };
+  resize();
+  window.addEventListener("resize",resize,{passive:true});
+  document.addEventListener("visibilitychange",hidden);
+  motion?.addEventListener?.("change",motionChanged);
+  frame=window.requestAnimationFrame(animate);
 })();
-// END CHATGPT-MANAGED SEASONAL DECORATION — Christmas 2026
+// END CHATGPT-MANAGED SEASONAL DECORATION — New Year 2027
