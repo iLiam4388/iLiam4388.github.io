@@ -1,3 +1,4 @@
+import {readMessages} from "./community-chat-storage.mjs?v=1";
 import {notifyRetention} from './community-retention-client.js?v=1';
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
@@ -174,10 +175,13 @@ const publicAttachments=[],publicChips=document.createElement("div");publicChips
   try{$("pc-history").dataset.admin=(await getDoc(doc(db,"admins",user.uid))).exists()?"yes":"no";}catch{$("pc-history").dataset.admin="no";}
  }
  function subscribe(){
-  if(stop)stop();const active=++session;
-  stop=onSnapshot(query(collection(db,"publicChatMessages"),orderBy("createdAt","desc"),limit(100)),snap=>{
+  if(stop)stop();const active=++session;let revision=0;
+  stop=onSnapshot(query(collection(db,"publicChatMessages"),orderBy("createdAt","desc"),limit(100)),async snap=>{
    if(active!==session)return;
-   seenMessages=new Map(snap.docs.slice().reverse().map(d=>[d.id,{id:d.id,...d.data()}]));
+   const ticket=++revision;
+   const rows=await readMessages(snap,()=>active===session&&ticket===revision);
+   if(!rows||active!==session||ticket!==revision)return;
+   seenMessages=new Map(rows.map(m=>[m.id,m]));
    if(!initialized&&!snap.metadata.fromCache){initialized=true;if(!readIds.size){for(const id of seenMessages.keys())readIds.add(id);try{localStorage.setItem(readKey(),JSON.stringify([...readIds]));}catch{}}}
    unread=new Set([...seenMessages.values()].filter(m=>m.uid!==user?.uid&&!readIds.has(m.id)).map(m=>m.id));
    updateUnread();if(!root.hidden){for(const uid of new Set([...seenMessages.values()].map(m=>m.uid)))loadProfile(uid,active);draw();status("");}

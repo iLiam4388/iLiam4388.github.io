@@ -1,3 +1,4 @@
+import {readMessages} from "./community-chat-storage.mjs?v=1";
 import {pushMessage,setMessagePrefs,linkMessageAlerts} from "./iliam-push.mjs?v=2";
 import {observeMissed,checkMissed,hideMissed,missedFor} from "./missed-calls.mjs";
 import {notifyRetention} from './community-retention-client.js?v=1';
@@ -156,7 +157,7 @@ if(launcher){
     seenMessageIds.set(c.id,top.id);
     if(msg.uid===user.uid||messageDnd||messageBlocks.has(msg.uid))return;
     if(current?.id===c.id && !$("im-backdrop").hidden && !document.hidden)return;
-    notify("New message · "+chatName(c),msg.text.slice(0,140),()=>openFromNotification(c));
+    notify("New message · "+chatName(c),msg.z?"New message":msg.text.slice(0,140),()=>openFromNotification(c));
    },e=>console.warn("Message notifications:",e));
    inboxWatchers.set(c.id,stop);
   }
@@ -494,14 +495,15 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
   $("im-input").disabled=true;$("im-send").disabled=true;$("im-link").disabled=true;$("im-image").disabled=true;$("im-attach-video").disabled=true;$("im-sketch").disabled=true;
   display("im-call",false);display("im-edit-group",false);display("im-delete",false);display("im-call-menu",false);
  }
- function renderConversationSnapshot(snap,chatId){
+ async function renderConversationSnapshot(snap,chatId){
   if(current?.id!==chatId)return;
   const c=current;
+  const epoch=conversationEpoch,uid=user?.uid;
+  const visibleDocs=await readMessages(snap,()=>epoch===conversationEpoch&&current?.id===chatId&&uid===auth.currentUser?.uid&&snap===latestMessageSnapshot);
+  if(!visibleDocs||epoch!==conversationEpoch||snap!==latestMessageSnapshot||current?.id!==chatId||uid!==auth.currentUser?.uid)return;
   const board=$("im-messages");board.replaceChildren();
-   const visibleDocs=snap.docs.slice().reverse();
-   const visibleMessages=new Map(visibleDocs.map(d=>[d.id,{id:d.id,...d.data()}]));
-   for(const row of visibleDocs){
-    const m={id:row.id,...row.data()};
+   const visibleMessages=new Map(visibleDocs.map(m=>[m.id,m]));
+   for(const m of visibleDocs){
     if(messageBlocks.has(m.uid))continue;
     const bubble=document.createElement("div");bubble.className="im-bubble"+(m.uid===user.uid?" mine":"");
     if(c.kind==="group"){
@@ -573,11 +575,11 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
   stopMessages=onSnapshot(
    query(collection(db,"chats",chatId,"messages"),orderBy("createdAt","desc"),limit(c.kind==="group"?50:100)),
    {includeMetadataChanges:true},
-   snap=>{
+   async snap=>{
     setLiveStatus(snap.metadata.fromCache?"Cached / reconnecting":"Server synced (listener active)");
     if(epoch!==conversationEpoch||current?.id!==chatId)return;
     latestMessageSnapshot=snap;
-    try{renderConversationSnapshot(snap,chatId);}
+    try{await renderConversationSnapshot(snap,chatId);}
     catch(error){
      console.error("Message render failed:",error);
      $("im-messages").textContent="Could not display the latest messages: "+error.message;
@@ -603,7 +605,7 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
    if(current?.id!==chatId)return;
    setLiveStatus("Server verified · "+snap.size+" recent messages");
    latestMessageSnapshot=snap;
-   renderConversationSnapshot(snap,chatId);
+   await renderConversationSnapshot(snap,chatId);
   }catch(error){
    setLiveStatus("Server check failed: "+error.message);
    console.error("Messages server check:",error);
