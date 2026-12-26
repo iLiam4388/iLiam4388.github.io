@@ -438,3 +438,46 @@
   #iliam-reviews .review-primary{width:min(270px,100%)}
   #iliam-reviews .review-list-header{margin-top:22px}
 }
+
+
+/* Dedicated SVG rating controls: selected stars are filled and the row fits
+   narrow viewports and high browser zoom without clipping. */
+#iliam-reviews .review-star-row{
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  width:min(100%,300px);
+  gap:clamp(2px,1.5vw,7px);
+}
+#iliam-reviews .review-star{
+  min-width:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:3px;
+}
+#iliam-reviews .review-star svg{
+  display:block;
+  width:100%;
+  max-width:1em;
+  height:auto;
+  aspect-ratio:1;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.8;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+#iliam-reviews .review-star.selected svg{
+  fill:currentColor;
+  filter:drop-shadow(0 0 5px #ffdf0080);
+}
+#iliam-reviews .review-star:focus-visible{
+  outline:2px solid #fff;
+  outline-offset:2px;
+  border-radius:5px;
+}
+/* The equipped cursor buddy stays available elsewhere without obscuring
+   the form, rating stars or keyboard-focused review controls. */
+body:has(.review-section:hover,.review-section :focus-visible) .lc-buddy{
+  visibility:hidden;
+}

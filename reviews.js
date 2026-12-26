@@ -2,6 +2,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,doc,getDoc,collection,addDoc,deleteDoc,setDoc,updateDoc,onSnapshot,query,orderBy,limit,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
+import {dotAvatar,appearanceForProfile} from "./idot-render.js?v=8";
 
 const root=document.getElementById("iliam-reviews");
 if(root){
@@ -25,7 +26,10 @@ if(root){
   const stars=[],ratingHint=document.createElement("span");
   ratingHint.className="review-rating-desc";
   for(let i=1;i<=5;i++){
-    const b=document.createElement("button");b.className="review-star";b.textContent="★";
+    const b=document.createElement("button");b.className="review-star";
+    // Render rating stars directly so the shared outline icon replacer cannot
+    // erase the distinction between a filled selection and an empty star.
+    b.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 2 3.1 6.3 7 .9-5 4.9 1.2 6.9L12 17.7 5.7 21l1.2-6.9-5-4.9 7-.9z"/></svg>';
     b.type="button";b.setAttribute("aria-label","Rate "+i+" star"+(i===1?"":"s"));
     b.onclick=()=>{rating=i;drawRating()};
     $("review-star-row").append(b);stars.push(b);
@@ -47,7 +51,16 @@ if(root){
     $("review-identity").textContent=active?(profile.nickname||profile.username)+" · @"+profile.username:"iLiam account required";
     const mine=$("review-my-avatar");
     mine.hidden=!active;
-    if(active){setPhoto(mine,photoCache.get(user?.uid)||profile);mine.dataset.reviewUid=user.uid;watchPhoto(user.uid);}
+    if(active){
+      mine.dataset.reviewUid=user.uid;
+      mine.dataset.fallbackName=profile.nickname||profile.username||"User";
+      setPhoto(mine,photoCache.get(user.uid)||profile);
+      watchPhoto(user.uid);
+    }else{
+      delete mine.dataset.reviewUid;
+      delete mine.dataset.fallbackName;
+      mine.removeAttribute("src");
+    }
     $("review-login-hint").hidden=active;
     input.placeholder=active?"Tell everyone what you think about iLiam…":"Sign in to your iLiam account to write a review.";
   }
@@ -61,10 +74,10 @@ if(root){
   }
   // Keep profile photos in sync with the same profiles/{uid}.photoURL used by Community.
   // For signed-out visitors, show a letter avatar because profiles are private.
-  const photoCache=new Map(),photoListeners=new Map();
+  const photoCache=new Map(),photoListeners=new Map(),photoStates=new WeakMap();
   function avatarFallback(value){
-    const letter=Array.from(String(value?.nickname||value?.username||"U"))[0]?.toUpperCase()||"U";
-    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="90" height="90"><rect width="100%" height="100%" rx="45" fill="#102b52"/><text x="50%" y="56%" fill="white" font-size="38" font-family="Verdana,Arial" font-weight="bold" text-anchor="middle" dominant-baseline="central">'+letter.replace(/[<&>"']/g,"")+'</text></svg>';
+    const letter=(Array.from(String(value?.nickname||value?.username||"U"))[0]?.toUpperCase()||"U").replace(/[<&>"']/g,"")||"U";
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="90" height="90"><rect width="100%" height="100%" rx="45" fill="#102b52"/><text x="50%" y="56%" fill="white" font-size="38" font-family="Verdana,Arial" font-weight="bold" text-anchor="middle" dominant-baseline="central">'+letter+'</text></svg>';
     return "data:image/svg+xml;charset=UTF-8,"+encodeURIComponent(svg);
   }
   function photoSource(value){
@@ -73,9 +86,31 @@ if(root){
   }
   function setPhoto(img,value){
     const fallback=avatarFallback(value);
+    // Use the same avatar selection as Community (including equipped iDot).
+    let url=photoSource(value)||fallback;
+    if(value?.liamAppearance?.avatar===true){
+      try{url=dotAvatar(appearanceForProfile(value))||fallback;}catch{url=fallback;}
+    }
+    let state=photoStates.get(img);
+    if(!state){
+      state={source:null,fallback:null,failed:false};
+      photoStates.set(img,state);
+      img.referrerPolicy="no-referrer";
+      // Install before setting src for ALL avatars, including the composer.
+      img.addEventListener("error",()=>{
+        const current=img.getAttribute("src");
+        if(!current||current!==state.source||current===state.fallback)return;
+        state.failed=true;
+        img.src=state.fallback;
+      });
+    }
+    state.fallback=fallback;
     img.dataset.fallback=fallback;
-    const url=photoSource(value)||fallback;
-    if(img.getAttribute("src")!==url)img.src=url;
+    // A live profile snapshot should not continually retry the same broken URL.
+    // A genuinely new URL or updated iDot appearance can still load normally.
+    if(state.source!==url){state.source=url;state.failed=false;}
+    const next=state.failed?fallback:url;
+    if(img.getAttribute("src")!==next)img.src=next;
   }
   function watchPhoto(uid){
     if(!user||!uid||photoListeners.has(uid))return;
@@ -103,9 +138,6 @@ if(root){
     img.loading="lazy";
     img.dataset.fallbackName=data.nickname||data.username||"User";
     if(data.uid)img.dataset.reviewUid=data.uid;
-    img.addEventListener("error",()=>{
-      if(img.src!==img.dataset.fallback)img.src=img.dataset.fallback;
-    });
     const p=(data.uid&&photoCache.get(data.uid))||(data.uid===user?.uid&&profile)||data;
     setPhoto(img,p);
     if(data.uid)watchPhoto(data.uid);
@@ -240,6 +272,7 @@ if(root){
     const serial=++authSerial;
     clearPhotos();
     user=next;profile=null;isAdmin=false;
+    drawAuth();
     if(next){
       try{
         const [p,a]=await Promise.all([getDoc(doc(db,"profiles",next.uid)),getDoc(doc(db,"admins",next.uid))]);
