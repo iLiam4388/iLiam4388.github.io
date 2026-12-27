@@ -1,3 +1,4 @@
+import {autoModReason} from "./automod.mjs?v=2";
 import {collection,doc,query,where,limit,startAfter,getDocsFromServer,getDocFromServer,addDoc,deleteDoc,runTransaction,writeBatch,serverTimestamp,Bytes} from 'https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js';
 
 const IMAGE_PUBLIC='leonLibrary',IMAGE_PENDING='leonLibraryPending',VIDEO_PUBLIC='leonLibraryVideos',VIDEO_PENDING='leonLibraryVideosPending',MAX=128*1024,VIDEO_MAX=5*1024*1024,CHUNK_SIZE=768*1024,CHUNKS='leonLibraryVideoData';
@@ -143,7 +144,8 @@ export function openLeonLibrary(d,panel,add,isBlocked,kind='Image'){
   content.append(el('p','Paste a public direct '+noun+' URL. Liam Library stores only the link and metadata, not the file. Viewers download shared files manually into their browser cache.'),title,urlInput,label,send);
   async function submit(){
    const name=title.value.trim(),url=safeLibraryURL(urlInput.value.trim());
-   if(!name||isBlocked(name)){status.textContent='Enter an appropriate '+noun+' title.';return;}
+   const blocked=autoModReason(name);if(blocked){status.textContent="AutoMod: "+blocked;return;}
+  if(!name||isBlocked(name)){status.textContent='Enter an appropriate '+noun+' title.';return;}
    if(!url){status.textContent='Enter a public HTTPS media URL.';return;}
    if(!consent.checked){status.textContent='Confirm that you have permission to share.';return;}
    send.disabled=true;status.textContent='Checking URL…';

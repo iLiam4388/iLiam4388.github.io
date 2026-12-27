@@ -2,6 +2,8 @@ rules_version = '2';
 // groupCalls: hostId, hostName, type, status, createdAt and 2–4 unique participant IDs.
 // members/{uid}: uid, status, updatedAt and an immutable invitedBy for late invites.
 
+// AutoMod validates new plaintext submissions. Clients check posts before compression
+// and private messages on-device. Existing administrator maintenance access is preserved.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -53,6 +55,17 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/posts/$(postId)).data.uid == request.auth.uid;
     }
 
+    // These RE2 checks back up the fuller browser checks without extra database reads.
+    function passesAutoMod(value) {
+      return value is string
+        && !value.matches("(?is).*\\b(k[ ._-]*y[ ._-]*s|k[i1!]ll[ _-]*(your|ur)[ _-]*self|go die|i('ll|’ll|ll| will) (kill|doxx?|swat|hurt) (you|u))\\b.*")
+        && !value.matches("(?is).*\\b(f[ ._-]*[u*][ ._-]*c[ ._-]*k(ing|er|ers|ed)?|motherfucker|sh[i1!*]t(ty)?|asshole|bitch|cunt|nigg(er|a)s?|faggots?)\\b.*")
+        && !value.matches("(?is).*\\b(you('re|’re| are)|ur) (such a |an? |so )?(loser|idiot|worthless|stupid|ugly|trash)\\b.*")
+        && !value.matches("(?is).*\\b(send|give|share|dm|tell|show)\\s+(me|us)\\s+((your|the|ur)\\s+)?(pass ?word|login code|verification code|2fa code|otp|seed phrase|home address|phone number|nudes?)\\b.*")
+        && !(value.matches("(?is).*\\b(free robux|free nitro|claim your prize|double your crypto)\\b.*")
+          && value.matches("(?is).*(https?://|www\\.).*"));
+    }
+
     function validProfile() {
       return request.resource.data.keys().hasOnly([
           'username', 'nickname', 'photoURL', 'createdAt'
@@ -64,6 +77,8 @@ service cloud.firestore {
         && request.resource.data.username.size() <= 20
         && request.resource.data.nickname.size() >= 1
         && request.resource.data.nickname.size() <= 24
+        && passesAutoMod(request.resource.data.username)
+        && passesAutoMod(request.resource.data.nickname)
         && request.auth.token.email is string
         && request.auth.token.email == request.resource.data.username + '@users.iliam.app';
     }
@@ -80,6 +95,9 @@ service cloud.firestore {
         && request.resource.data.nickname is string
         && request.resource.data.photoURL is string
         && request.resource.data.text is string
+        && passesAutoMod(request.resource.data.text)
+        && passesAutoMod(request.resource.data.nickname)
+        && passesAutoMod(request.resource.data.username)
         && request.resource.data.text.size() <= 24000
         && request.resource.data.upvotes is int
         && request.resource.data.upvotes == 0
@@ -97,6 +115,9 @@ service cloud.firestore {
         && request.resource.data.username is string
         && request.resource.data.nickname is string
         && request.resource.data.text is string
+        && passesAutoMod(request.resource.data.text)
+        && passesAutoMod(request.resource.data.nickname)
+        && passesAutoMod(request.resource.data.username)
         && request.resource.data.text.size() >= 1
         && request.resource.data.text.size() <= 500
         && request.resource.data.likes is int
@@ -367,6 +388,7 @@ service cloud.firestore {
         && request.resource.data.nickname is string
         && request.resource.data.nickname.size() >= 1
         && request.resource.data.nickname.size() <= 24
+        && (request.resource.data.nickname == resource.data.nickname || passesAutoMod(request.resource.data.nickname))
         && request.resource.data.photoURL is string
         && request.resource.data.username == resource.data.username
         && request.resource.data.createdAt == resource.data.createdAt
@@ -416,7 +438,7 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if validNewPost();
 
-      allow update: if isMiniAdmin() && resource.data.uid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','featured']) && request.resource.data.text is string && request.resource.data.text.size() <= 24000 && request.resource.data.featured is bool;
+      allow update: if isMiniAdmin() && resource.data.uid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','featured']) && request.resource.data.text is string && request.resource.data.text.size() <= 24000 && passesAutoMod(request.resource.data.text) && request.resource.data.featured is bool;
       // The scoped admin override above permits full editing. Users add one upvote,
       // and that increment must be accompanied by their vote marker.
       allow update: if (
@@ -514,6 +536,9 @@ service cloud.firestore {
         && request.resource.data.nickname.size() > 0
         && request.resource.data.nickname.size() <= 24
         && request.resource.data.text is string
+        && passesAutoMod(request.resource.data.text)
+        && passesAutoMod(request.resource.data.nickname)
+        && passesAutoMod(request.resource.data.username)
         && request.resource.data.text.size() >= 1
         && request.resource.data.text.size() <= 1200
         && request.resource.data.rating is int
@@ -535,6 +560,9 @@ service cloud.firestore {
         && request.resource.data.nickname.size() > 0
         && request.resource.data.nickname.size() <= 24
         && request.resource.data.text is string
+        && passesAutoMod(request.resource.data.text)
+        && passesAutoMod(request.resource.data.nickname)
+        && passesAutoMod(request.resource.data.username)
         && request.resource.data.text.size() >= 1
         && request.resource.data.text.size() <= 500
         && request.resource.data.createdAt == request.time;
@@ -963,6 +991,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['uid','text','createdAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.text is string
+        && passesAutoMod(request.resource.data.text)
         && request.resource.data.text.size() >= 1
         && request.resource.data.text.size() <= 24000
         && request.resource.data.createdAt == request.time
@@ -975,6 +1004,7 @@ service cloud.firestore {
             && request.resource.data.replyTo.id.size() <= 150
             && request.resource.data.replyTo.uid is string
             && request.resource.data.replyTo.text is string
+            && passesAutoMod(request.resource.data.replyTo.text)
             && request.resource.data.replyTo.text.size() <= 180
             && exists(/databases/$(database)/documents/publicChatMessages/$(request.resource.data.replyTo.id))
             && get(/databases/$(database)/documents/publicChatMessages/$(request.resource.data.replyTo.id)).data.uid == request.resource.data.replyTo.uid));
@@ -1003,6 +1033,7 @@ service cloud.firestore {
         && request.resource.data.kind in ['direct','group']
         && request.resource.data.title is string
         && request.resource.data.title.size() <= 60
+        && passesAutoMod(request.resource.data.title)
         && (!('imageUrl' in request.resource.data) || validChatImage(request.resource.data.imageUrl))
         && (
           (request.resource.data.kind == 'direct'
@@ -1030,6 +1061,7 @@ service cloud.firestore {
         && request.resource.data.title is string
         && request.resource.data.title.size() >= 1
         && request.resource.data.title.size() <= 60
+        && (request.resource.data.title == resource.data.title || passesAutoMod(request.resource.data.title))
         && (!('imageUrl' in request.resource.data) || validChatImage(request.resource.data.imageUrl))
         && request.resource.data.members is list
         && request.resource.data.members.size() >= 2
@@ -1222,6 +1254,7 @@ service cloud.firestore {
     function validLeonImage(data) {
       return data.uid is string
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && passesAutoMod(data.title)
         && ((data.keys().hasAll(['image']) && data.image is bytes && data.image.size() >= 4 && data.image.size() <= 131072) || (data.keys().hasAll(['url']) && !('image' in data) && data.url is string && data.url.size() >= 12 && data.url.size() <= 2048 && data.url.matches('^https://[^ ]+$')))
         && data.createdAt is timestamp;
     }
@@ -1255,6 +1288,7 @@ service cloud.firestore {
     function validLiamVideo(data) {
       return data.uid is string
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && passesAutoMod(data.title)
         && data.mime in ['video/mp4','video/webm']
         && data.duration is number && data.duration > 0 && data.duration <= 60
         && data.createdAt is timestamp

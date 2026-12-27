@@ -1,3 +1,4 @@
+import {autoModReason} from "./automod.mjs?v=2";
 import {watchLogout} from "./iliam-push.mjs?v=2";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
@@ -97,7 +98,8 @@ if(mount){
     if(mode==="signup"&&(!nickname||password!==$("iliam-login-confirm").value)){
       error.textContent="Enter a public nickname and matching passwords.";return;
     }
-    submit.disabled=true;
+    if(mode==="signup"){const blocked=autoModReason(username)||autoModReason(nickname);if(blocked){error.textContent="AutoMod: "+blocked;return;}}
+  submit.disabled=true;
     try{
       const email=username+"@users.iliam.app";
       if(mode==="signup"){

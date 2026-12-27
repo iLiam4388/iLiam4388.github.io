@@ -4,6 +4,7 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import vm from 'node:vm';
+import {autoModReason} from '../automod.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const source=readFileSync(join(root,'account-widget.js'),'utf8');
@@ -74,7 +75,7 @@ async function mountWidget(path){
     if(password==='wrong123'){const error=new Error('bad credentials');error.code='auth/invalid-credential';throw error}
     auth.currentUser={uid:'test',email};await authListener(auth.currentUser);return {user:auth.currentUser};
   };
-  const context={document,location:{pathname:path,reload(){calls.push(['reload'])}},firebaseConfig:{},
+  const context={autoModReason,document,location:{pathname:path,reload(){calls.push(['reload'])}},firebaseConfig:{},
     watchLogout(){},initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),
     onAuthStateChanged:(_,handler)=>{authListener=handler},
     signInWithEmailAndPassword:login,createUserWithEmailAndPassword:async(a,email,password)=>{
@@ -126,6 +127,11 @@ for(const path of ['/index.html','/photos.html','/liamgpt.html','/vr-forge/index
     await submitForm();assert.match(error.textContent,/matching passwords/);
     assert.equal(overlay.hidden,false);
     confirm.value='good123';
+    nickname.value='k.y.s';
+    await submitForm();
+    assert.match(error.textContent,/AutoMod/);
+    assert.equal(calls.some(call=>call[0]==='signup'),false);
+    nickname.value='New Tester';
     await submitForm();
     assert.ok(calls.some(call=>call[0]==='signup'));
     assert.ok(calls.some(call=>call[0]==='profile'));

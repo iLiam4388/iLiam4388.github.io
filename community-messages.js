@@ -1,3 +1,4 @@
+import {autoModReason} from "./automod.mjs?v=2";
 import {readMessages} from "./community-chat-storage.mjs?v=1";
 import {pushMessage,setMessagePrefs,linkMessageAlerts} from "./iliam-push.mjs?v=2";
 import {observeMissed,checkMissed,hideMissed,missedFor} from "./missed-calls.mjs";
@@ -296,6 +297,7 @@ if(launcher){
  async function saveGroup(){
   if(!current||current.kind!=="group"||!user)return;
   const c=current,title=$("im-edit-title").value.trim();
+  const blocked=autoModReason(title);if(blocked)return $("im-group-status").textContent="AutoMod: "+blocked;
   if(!title)return $("im-group-status").textContent="Enter a group name.";
   $("im-save-group").disabled=true;$("im-group-status").textContent="Saving group…";
   try{
@@ -725,6 +727,7 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
   const members=[user.uid,...guests.map(p=>p.uid)];
   const group=members.length>2;
   const title=$("im-group-name").value.trim();
+  const blocked=group&&autoModReason(title);if(blocked)return newStatus("AutoMod: "+blocked);
   if(group&&!title)return newStatus("Give this group a name.");
   $("im-create").disabled=true;newStatus("Creating chat…");
   try{
@@ -793,7 +796,8 @@ const messageAttachments=[],messageChips=document.createElement("div");messageCh
  $("im-form").onsubmit=async e=>{
   e.preventDefault();if(!user||!current)return;
   const raw=$("im-input").value,attachments=[...messageAttachments];const text=mediaPack(raw,attachments);if(!text)return;
- if(text.length>24000)return alert("Message exceeds the media and sketch size limit.");
+ const blocked=autoModReason(raw);if(blocked)return alert("AutoMod: "+blocked);
+  if(text.length>24000)return alert("Message exceeds the media and sketch size limit.");
   if(messageAttachments.some(m=>m.kind!=="Image"&&isDeviceMedia(m.url))&&!confirm("Device-only media will not be visible to other people. Send anyway?"))return;
   const btn=$("im-send");btn.disabled=true;
   try{

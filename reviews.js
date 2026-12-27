@@ -1,3 +1,4 @@
+import {autoModReason} from "./automod.mjs?v=2";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import {getAuth,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
 import {getFirestore,doc,getDoc,collection,addDoc,deleteDoc,setDoc,updateDoc,onSnapshot,query,orderBy,limit,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
@@ -232,7 +233,8 @@ if(root){
     form.append(field,submit);
     form.onsubmit=async event=>{
       event.preventDefault();const value=field.value.trim();if(!value||!user||!profile)return;
-      submit.disabled=true;
+      const blocked=autoModReason(value);if(blocked)return setStatus("AutoMod: "+blocked,true);
+  submit.disabled=true;
       try{
         await addDoc(collection(db,"reviews",id,"replies"),{uid:user.uid,username:profile.username,nickname:profile.nickname,text:value,createdAt:serverTimestamp()});
         field.value="";
@@ -286,7 +288,8 @@ if(root){
     const value=input.value.trim();
     if(!profile){setStatus("Sign in first.");return;}
     if(!value){setStatus("Write something before posting.");return;}
-    post.disabled=true;setStatus("Posting…");
+    const blocked=autoModReason(value);if(blocked)return setStatus("AutoMod: "+blocked,true);
+  post.disabled=true;setStatus("Posting…");
     try{
       await addDoc(collection(db,"reviews"),{uid:user.uid,username:profile.username,nickname:profile.nickname,text:value,rating,featured:false,createdAt:serverTimestamp()});
       input.value="";input.dispatchEvent(new Event("input"));setStatus("Your review was posted!");

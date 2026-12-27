@@ -1,11 +1,4 @@
-function autoModReason(input) {
-  const s = String(input).normalize('NFKC').toLowerCase().replace(/[\u200b-\u200f\u2060\ufeff]/g, '').replace(/\s+/g, ' ')
-  if (/\b(?:kill yourself|kys|i(?:'ll| will) (?:kill|dox|swat) you)\b/.test(s)) return 'Remove threats or harassment.'
-  if (/\b(?:send|give|share|dm|tell) (?:me |us )?(?:your |the )?(?:password|login code|verification code|2fa code)\b/.test(s)) return 'Do not request passwords or verification codes.'
-  if (/(?:https?:\/\/|www\.)\S*(?:\s+\S+){0,12}/.test(s) && /\b(?:free robux|free nitro|claim your prize|double your crypto)\b/.test(s)) return 'Remove the suspicious promotion.'
-  if ((s.match(/https?:\/\/|www\./g)||[]).length>4 || /(\S)\1{19,}|\b([a-z0-9]{2,})(?: \2){7,}\b/.test(s)) return 'Remove repeated text or excess links.'
-  return ''
-}
+import {autoModReason} from "./automod.mjs?v=2";
 import {readMessages} from "./community-chat-storage.mjs?v=1";
 import {notifyRetention} from './community-retention-client.js?v=1';
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
@@ -22,7 +15,7 @@ if(launcher){
  root.hidden=true;
  root.innerHTML=`
  <div class="pc-shell" role="dialog" aria-modal="true" aria-label="iLiam Public Chat">
-  <header class="pc-header"><h2>iLiam Public Chat</h2><button type="button" id="pc-close" class="pc-btn">✕ Close</button></header>
+  <header class="pc-header"><h2>iLiam Public Chat <small>· AutoMod on</small></h2><button type="button" id="pc-close" class="pc-btn">✕ Close</button></header>
   <button type="button" id="pc-unread-show" class="pc-btn pc-unread-show" hidden>Show unread messages</button>
   <div class="pc-history" id="pc-history" role="log" aria-live="polite"><p class="pc-info">Sign in to join Public Chat.</p></div>
   <div id="pc-reply-preview" class="pc-reply-preview" hidden><div><strong id="pc-reply-title"></strong><span id="pc-reply-quote"></span></div><button type="button" class="pc-btn" id="pc-cancel-reply">✕</button></div>
