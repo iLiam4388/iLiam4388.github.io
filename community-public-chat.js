@@ -1,3 +1,11 @@
+function autoModReason(input) {
+  const s = String(input).normalize('NFKC').toLowerCase().replace(/[\u200b-\u200f\u2060\ufeff]/g, '').replace(/\s+/g, ' ')
+  if (/\b(?:kill yourself|kys|i(?:'ll| will) (?:kill|dox|swat) you)\b/.test(s)) return 'Remove threats or harassment.'
+  if (/\b(?:send|give|share|dm|tell) (?:me |us )?(?:your |the )?(?:password|login code|verification code|2fa code)\b/.test(s)) return 'Do not request passwords or verification codes.'
+  if (/(?:https?:\/\/|www\.)\S*(?:\s+\S+){0,12}/.test(s) && /\b(?:free robux|free nitro|claim your prize|double your crypto)\b/.test(s)) return 'Remove the suspicious promotion.'
+  if ((s.match(/https?:\/\/|www\./g)||[]).length>4 || /(\S)\1{19,}|\b([a-z0-9]{2,})(?: \2){7,}\b/.test(s)) return 'Remove repeated text or excess links.'
+  return ''
+}
 import {readMessages} from "./community-chat-storage.mjs?v=1";
 import {notifyRetention} from './community-retention-client.js?v=1';
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
@@ -196,6 +204,7 @@ const publicAttachments=[],publicChips=document.createElement("div");publicChips
  $("pc-form").onsubmit=async e=>{
   e.preventDefault();if(!user||!profile)return;
   const raw=$("pc-text").value,attachments=[...publicAttachments];const text=mediaPack(raw,attachments);if(!text)return;
+ const blocked=autoModReason(raw);if(blocked)return status("AutoMod: "+blocked);
  if(text.length>24000)return status("Message exceeds the media and sketch size limit.");
   if(publicAttachments.some(m=>m.kind!=="Image"&&isDeviceMedia(m.url))&&!confirm("Device-only media will not be visible to other people. Send anyway?"))return;
   if(Date.now()-lastSent<2000)return status("Please wait two seconds between messages.");
