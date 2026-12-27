@@ -789,7 +789,16 @@ function chooseMedia(kind){
 $("postImageChoice").onclick=()=>chooseMedia("Image");$("postVideoChoice").onclick=()=>chooseMedia("Video");
 $("postSketchChoice").onclick=()=>{if(!currentUser||!currentProfile)return alert("Sign in first.");if(postAttachments.length>=8)return alert("Maximum eight attachments.");const uid=currentUser.uid;openSketch(m=>{if(currentUser?.uid!==uid||postAttachments.length>=8)return;postAttachments.push(m);mediaChips(postChip,postAttachments);});};
 installMediaViewer();
+function autoModReason(input) {
+  const s = String(input).normalize('NFKC').toLowerCase().replace(/[\u200b-\u200f\u2060\ufeff]/g, '').replace(/\s+/g, ' ')
+  if (/\b(?:kill yourself|kys|i(?:'ll| will) (?:kill|dox|swat) you)\b/.test(s)) return 'Remove threats or harassment.'
+  if (/\b(?:send|give|share|dm|tell) (?:me |us )?(?:your |the )?(?:password|login code|verification code|2fa code)\b/.test(s)) return 'Do not request passwords or verification codes.'
+  if (/(?:https?:\/\/|www\.)\S*(?:\s+\S+){0,12}/.test(s) && /\b(?:free robux|free nitro|claim your prize|double your crypto)\b/.test(s)) return 'Remove the suspicious promotion.'
+  if ((s.match(/https?:\/\/|www\./g)||[]).length>4 || /(\S)\1{19,}|\b([a-z0-9]{2,})(?: \2){7,}\b/.test(s)) return 'Remove repeated text or excess links.'
+  return ''
+}
 postButton.addEventListener("click",async()=>{
+ const blocked=autoModReason(postText.value);if(blocked)return alert("AutoMod: "+blocked);
  const text=mediaPack(postText.value,postAttachments);
  if(!text)return alert("Add text, an image, a video, or a sketch.");
  if(postText.value.trim().length>2000)return alert("Post text exceeds 2,000 characters.");
@@ -1026,6 +1035,7 @@ function buildCommentElement(post,c,isReply){
 }
 
 async function addComment(postId,input,parentId){
+ const blocked=autoModReason(input.value);if(blocked)return alert("AutoMod: "+blocked);
  const text=input.value.trim();if(!text)return;
  input.disabled=true;
  try{
@@ -1166,7 +1176,7 @@ async function renderSavedPosts(){
 <script type="module" src="community-calls.js?v=14"></script>
 <script type="module" src="community-group-calls.js?v=15"></script>
 <script type="module" src="community-messages.js?v=35"></script>
-<script type="module" src="community-public-chat.js?v=33"></script>
+<script type="module" src="community-public-chat.js?v=34"></script>
 <script defer src="ui-svg-icons.js?v=20261127"></script>
 <script defer src="copyright-year.js?v=20261226-1"></script>
 </body>
