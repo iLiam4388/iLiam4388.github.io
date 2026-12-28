@@ -29,7 +29,6 @@ LiamGPT Pro is a planned $5/month subscription with GPT-OSS 120B and higher pers
 - CSS3
 - JavaScript
 - GitHub Pages
-- Giscus
 
 ## About
 
