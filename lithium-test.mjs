@@ -43,17 +43,18 @@ export function bindLithiumTest(dialog, {read, save, currentUid}) {
     }
   });
 
-  return {reset, async showFor(uid) {
-    if (!uid || uid !== currentUid() || seen.has(uid) || activeUid === uid) return;
+  return {reset, async showFor(uid, {after = true, replay = false} = {}) {
+    if (!uid || uid !== currentUid() || (!replay && seen.has(uid)) || activeUid === uid) return;
     const ticket = ++generation;
-    let dismissed;
+    let dismissed, proceed;
     try {
-      dismissed = await read(uid);
+      // Read the preference during the first preview, but never open over it.
+      [dismissed, proceed] = await Promise.all([replay ? false : read(uid), after]);
     } catch {
       // Don't show it if the account preference can't be confirmed.
       return;
     }
-    if (dismissed || ticket !== generation || uid !== currentUid() || seen.has(uid)) return;
+    if (!proceed || dismissed || ticket !== generation || uid !== currentUid() || (!replay && seen.has(uid))) return;
     activeUid = uid;
     dialog.showModal();
   }};

@@ -1,3 +1,4 @@
+import {bindLithiumTest} from './lithium-test.mjs?v=2';
 import {createTour} from './media-tour.mjs?v=1';
 
 const dialog = document.querySelector('#media-preview');
@@ -8,7 +9,8 @@ const status = dialog.querySelector('[data-lithium-status]');
 const optedOut = 'iliam.media.hidden';
 const hash = '#liams-media';
 let manual = false;
-let pendingLithium;
+let account;
+let finishMedia;
 let shown = false;
 let tour;
 let playing = false;
@@ -35,7 +37,6 @@ function play(value) {
 }
 
 function openMedia() {
-  if (dialog.open) return;
   shown = true;
   status.textContent = '';
   dialog.showModal();
@@ -44,55 +45,63 @@ function openMedia() {
   tour.draw(0);
   toggle.hidden = false;
   play(!reduced.matches);
-}
-
-function byLink() {
-  if (location.hash !== hash) {
-    if (manual && dialog.open) closeMedia();
-    return;
-  }
-  manual = true;
-  pendingLithium?.reset();
-  if (lithiumDialog?.open) lithiumDialog.querySelector('[data-lithium-later]').click();
-  openMedia();
+  return new Promise(resolve => { finishMedia = resolve; });
 }
 
 function read(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
 
-// One automatic preview per visit. Lithium keeps its own account-level preference.
-export async function showPreview(uid, lithium, currentUid) {
-  if (shown || !uid || currentUid() !== uid) return;
-  const lastPromo = 'iliam.lastPreview.' + uid;
-  const hidden = read(optedOut) === 'yes';
-  if (hidden || read(lastPromo) === 'media') {
-    pendingLithium = lithium;
-    await lithium?.showFor(uid);
-    pendingLithium = undefined;
-    if (shown || currentUid() !== uid) return;
-    if (lithiumDialog?.open) {
-      shown = true;
-      try { localStorage.setItem(lastPromo, 'lithium'); } catch {}
-      return;
-    }
+// Guests can explicitly replay the tour, but have no account preference to save.
+const guest = Symbol('guest');
+const currentUid = () => account ? account.currentUid() : guest;
+const lithium = bindLithiumTest(lithiumDialog, {
+  currentUid,
+  read: uid => account.read(uid),
+  save: uid => account.save(uid)
+});
+
+function showLithium(options) {
+  const uid = currentUid();
+  lithiumDialog.querySelector('[data-lithium-dismiss]').hidden = uid === guest;
+  return lithium.showFor(uid, options);
+}
+
+async function byLink() {
+  if (location.hash !== hash) {
+    if (manual && dialog.open) closeMedia(false);
+    return;
   }
-  if (!hidden) {
-    openMedia();
-    try { localStorage.setItem(lastPromo, 'media'); } catch {}
-  }
+  if (dialog.open) return;
+  manual = true;
+  lithium.reset();
+  // Use the account available at close, even if sign-in finished during playback.
+  if (await openMedia()) await showLithium({replay: true});
+}
+
+export function showPreview(uid, profile) {
+  if (!uid || profile.currentUid() !== uid) return;
+  account = profile;
+  if (shown) return;
+  shown = true;
+  const after = read(optedOut) === 'yes' ? true : openMedia();
+  return showLithium({after});
 }
 
 export function resetPreview() {
-  if (!manual && dialog.open) closeMedia();
+  if (!manual && dialog.open) closeMedia(false);
+  if (account) lithium.reset();
+  account = undefined;
 }
 
-function closeMedia() {
+function closeMedia(proceed = true) {
   play(false);
   tour = undefined;
   if (location.hash === hash) history.replaceState(history.state, '', location.pathname + location.search);
   manual = false;
   dialog.close();
+  finishMedia?.(proceed);
+  finishMedia = undefined;
 }
 
 dialog.addEventListener('cancel', event => {
@@ -101,7 +110,7 @@ dialog.addEventListener('cancel', event => {
 });
 
 for (const action of ['later', 'close', 'open']) {
-  dialog.querySelector('[data-lithium-' + action + ']').addEventListener('click', closeMedia);
+  dialog.querySelector('[data-lithium-' + action + ']').addEventListener('click', () => closeMedia());
 }
 dialog.querySelector('[data-lithium-dismiss]').addEventListener('click', () => {
   try {

@@ -49,6 +49,38 @@ test('An async read for the previous account cannot reopen the popup',async()=>{
   const pending=s.showFor('owner');s.setUser('other');complete(false);
   await pending;assert.equal(s.dialog.open,false);
 });
+test('Lithium waits for Media to close even if its preference is already loaded',async()=>{
+  const s=session(new Set());
+  let close;
+  const after=new Promise(resolve=>{close=resolve;});
+  const pending=s.showFor('owner',{after});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(s.dialog.open,false);
+  close(true);
+  await pending;
+  assert.equal(s.dialog.open,true);
+});
+test('A cancelled sequence or an account switch stops the second popup',async()=>{
+  const s=session(new Set());
+  await s.showFor('owner',{after:false});
+  assert.equal(s.dialog.open,false);
+  let close;
+  const after=new Promise(resolve=>{close=resolve;});
+  const pending=s.showFor('owner',{after});
+  s.setUser('different');
+  close(true);
+  await pending;
+  assert.equal(s.dialog.open,false);
+});
+test('Explicit replay shows both previews without changing the automatic dismissal',async()=>{
+  const data=new Set(['owner']),s=session(data);
+  await s.showFor('owner',{after:true});
+  assert.equal(s.dialog.open,false);
+  await s.showFor('owner',{replay:true});
+  assert.equal(s.dialog.open,true);
+  s.controls.later.click();
+  assert.ok(data.has('owner'));
+});
 test('Homepage wiring and private owner-only marker schema',()=>{
   const rules=readFileSync(new URL('../firestore.rules',import.meta.url),'utf8');
   assert.match(rules,/match \/lithiumTestDismissals\/\{uid\} \{\s*allow get: if isSelf\(uid\);\s*allow create, update: if isSelf\(uid\)/);
