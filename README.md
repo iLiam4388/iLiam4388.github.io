@@ -11,8 +11,11 @@ Welcome to the source code for my personal website!
 - 🎥 Videos
 - 📥 Downloads
 - 🛒 Store
+- ⭐ Community
+- 👾 Games
+- ❔ Other
+
 - [LiamGPT (iLiam AI)](https://iliam4388.github.io/liamgpt.html) — AI chat, image generation, automatic mode selection, and account-synced conversations
-- ⭐ GitHub-powered reviews with Giscus
 
 ## LiamGPT
 
