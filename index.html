@@ -181,7 +181,7 @@ body{
 </style>
 <link rel="stylesheet" href="reviews.css?v=classic-4">
 <link rel="stylesheet" href="account-widget.css?v=20261221-lithium-test-1">
-<link rel="stylesheet" href="lithium-test.css?v=4">
+<link rel="stylesheet" href="lithium-test.css?v=5">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="nav-badges.css?v=1">
 <style>
@@ -279,6 +279,7 @@ body{
 
 <div class="content-card">
   <h1>LATEST STUFF</h1>
+  <p>• <strong>Liam’s Media</strong> — videos, live shows and news. <a href="#liams-media">Watch the preview</a></p>
   <p>• <strong>LiamGPT (iLiam AI)</strong> — chat with GPT-OSS 20B, generate images, and automatically switch between chat and image generation. Conversations and their individual memory banks sync with your iLiam account. <a href="liamgpt.html">Try LiamGPT</a>!</p>
   <p>• LiamGPT Pro — a $5/month upgrade with GPT-OSS 120B. Shared usage limits apply. <a href="liamgpt.html?upgrade=1">Check availability and upgrade</a>.</p>
   <p>• iLiam Coins (LC) — earn coins through achievements and reward chests, and spend them on cosmetics in the Store!</p>
@@ -338,8 +339,38 @@ body{
   <button type="button" data-lithium-dismiss>Do not show again</button>
   <p data-lithium-status role="status"></p>
 </dialog>
+<dialog id="media-preview" aria-labelledby="media-preview-title" aria-describedby="media-preview-description">
+  <header>
+    <div class="lithium-brand">
+      <img src="liams-media.svg" width="38" height="38" alt="">
+      <h2 id="media-preview-title">Liam’s <span>Media</span></h2>
+    </div>
+    <button type="button" data-preview-toggle aria-label="Play preview" hidden>
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path class="play" d="M6 4l14 8-14 8Z"/>
+        <path class="pause" d="M5 4h5v16H5zM14 4h5v16h-5z"/>
+      </svg>
+    </button>
+    <button type="button" aria-label="Close preview" data-lithium-close>
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </header>
+  <div class="lithium-test-art">
+    <canvas width="1248" height="702" role="img" aria-label="An animated tour of the video library, live chat and news on Liam’s Media"></canvas>
+  </div>
+  <p id="media-preview-description">Watch videos, join the live chat, and catch up on news.</p>
+  <div class="lithium-test-actions">
+    <button type="button" data-lithium-later autofocus>Later</button>
+    <a data-lithium-open href="https://liams-media.liams-media-network.workers.dev/" target="_blank" rel="noopener noreferrer">Open Liam’s Media
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
+    </a>
+  </div>
+  <button type="button" data-lithium-dismiss>Don’t show again on this device</button>
+  <p data-lithium-status role="status"></p>
+</dialog>
+<script type="module" src="media-preview.mjs?v=1"></script>
 <script type="module" src="lithium-preview.mjs?v=2"></script>
-<script type="module" src="account-widget.js?v=20261221-lithium-test-1"></script>
+<script type="module" src="account-widget.js?v=media-preview-1"></script>
 <script type="module" src="reviews.js?v=classic-5"></script>
 <script type="module" src="site-notifications.js?v=21"></script>
 <script type="module" src="iliam-sitewide-calls.js?v=3"></script>
