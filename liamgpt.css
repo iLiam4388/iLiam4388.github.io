@@ -5,22 +5,88 @@
 
 /* Subscription model switch and upgrade dialog */.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.header-actions{display:flex;align-items:center;gap:8px}.brand select{font:inherit;color:inherit;max-width:200px;background:#101f32;border:1px solid #34546c;border-radius:8px;padding:4px 6px;cursor:pointer}.upgrade-pro{background:linear-gradient(#ffb964,#e77522);border-color:#ffbd80;color:#1b160e;font-weight:750}.upgrade-pro:hover:not(:disabled){background:#ffbe79;border-color:#ffd8ad}.upgrade-pro.subscribed{background:#224559;color:#bcefff;border-color:#4f8295}#pro-dialog{color:#eaf6ff;background:#14263a;border:1px solid #456984;border-radius:18px;width:min(440px,calc(100% - 24px));padding:22px;box-shadow:0 12px 50px #0008}#pro-dialog::backdrop{background:#000a;backdrop-filter:blur(4px)}.pro-dialog-head{display:flex;justify-content:space-between;align-items:center}.pro-emblem{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:#a95118;color:#fff2da}.pro-emblem .lg-icon{width:28px;height:28px}#pro-dialog h2{margin:15px 0 6px}.pro-price{font-size:36px;font-weight:800;margin:8px 0}.pro-price span{font-size:14px;color:#adc5d9;font-weight:500}#pro-dialog p,#pro-dialog li{line-height:1.6}#pro-dialog .pro-disclaimer,#pro-status{font-size:12px;color:#b6cde0}#pro-purchase{width:100%;margin-top:10px}@media(max-width:650px){header{flex-wrap:wrap;gap:7px}.header-actions{gap:5px}.brand{gap:7px}.brand select{max-width:145px;font-size:15px}.upgrade-pro{padding:8px;font-size:12px}.upgrade-pro .lg-icon{width:14px;height:14px}.home span{display:none}}
 
-
-/* Keep the floating iLiam shortcuts clear of the prompt, send button and history. */
-body:has(#iliam-sites-button) .shell {
-  height: calc(100dvh - 104px - env(safe-area-inset-bottom));
-  min-height: 390px;
+/* Keep shortcuts in the chat header, independent of conversation history. */
+.shell > header {
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: max(12px, env(safe-area-inset-top));
 }
-body:has(#iliam-sites-button) {
-  padding-bottom: calc(104px + env(safe-area-inset-bottom));
-  height: auto;
+.shell .brand { margin-right: auto; }
+#gpt-shortcuts {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
-body #iliam-notify-panel {
-  max-height: calc(100dvh - 72px);
+#gpt-shortcuts :is(#iliam-sites-button, .lc-balance, .lc-chest-fab, #iliam-notify-settings) {
+  position: static;
+  z-index: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 11px;
+  margin-block: 0;
+  border-radius: 11px;
+  font: 600 13px system-ui, sans-serif;
+  white-space: nowrap;
+  box-shadow: none;
+}
+#gpt-shortcuts .lc-balance { max-width: 145px; }
+#gpt-shortcuts .lc-balance::before { width: 14px; height: 14px; }
+#gpt-shortcuts .lc-chest-fab { border-color: #766644; }
+#gpt-shortcuts #iliam-notify-settings { background: #162a40; border-color: #34546c; }
+#gpt-shortcuts > :is(a,button):hover { filter: brightness(1.2); border-color: #73ddff; }
+#gpt-shortcuts #iliam-notify-panel {
+  position: absolute;
+  inset: calc(100% + 9px) 0 auto auto;
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 155px);
   overflow: auto;
+  border: 1px solid #4699b6;
+  box-shadow: 0 14px 44px #020810ad;
 }
-body #iliam-notify-panel button { display: inline-block; }
-@media (max-width: 600px) {
-  body:has(#iliam-sites-button) .shell { min-height: 435px; }
+/* The public directory stays accessible above the sign-in form. */
+body:has(#iliam-login-overlay:not([hidden])) #gpt-shortcuts #iliam-sites-button {
+  position: fixed;
+  inset: max(10px, env(safe-area-inset-top)) auto auto 12px;
+  z-index: 12001;
+}
+body .shell ~ #iliam-login-overlay:not([hidden]) { padding: 62px 20px 20px; }
+@media (max-width: 1150px) {
+  .shell > header { gap: 8px 14px; }
+  #gpt-shortcuts {
+    order: 1;
+    width: 100%;
+    padding-top: 8px;
+    border-top: 1px solid #263e55;
+  }
+  #gpt-shortcuts .lc-chest-fab { margin-left: auto; }
+  #gpt-shortcuts:not(:has(.lc-chest-fab:not([hidden]))) #iliam-notify-settings { margin-left: auto; }
+}
+@media (max-width: 650px) {
+  .shell > header { gap: 8px; padding: max(8px, env(safe-area-inset-top)) 10px 8px; }
+  .shell .brand small, .shell .logo { display: none; }
+  .shell .brand select { max-width: min(40vw, 150px); }
+  .header-actions #toggle-history { padding: 7px; }
+  #gpt-shortcuts { gap: 6px; }
+  #gpt-shortcuts :is(#iliam-sites-button, .lc-balance, .lc-chest-fab, #iliam-notify-settings) {
+    font-size: 12px;
+    height: 36px;
+    padding-inline: 8px;
+    gap: 5px;
+  }
+  #gpt-shortcuts #iliam-notify-settings { font-size: 0; width: 38px; flex: none; gap: 0; }
+  #gpt-shortcuts .lc-chest-fab span { display: none; }
+  #gpt-shortcuts .lc-balance { min-width: 0; justify-content: flex-start; }
   .modes button { padding-inline: 7px; gap: 5px; }
+}
+@media (max-width: 370px) {
+  #gpt-shortcuts .lc-balance::before, #gpt-shortcuts #iliam-sites-button svg { display: none; }
+  .upgrade-pro .lg-icon { display: none; }
+}
+@media (max-height: 640px) {
+  #messages .empty-logo { display: none; }
 }
