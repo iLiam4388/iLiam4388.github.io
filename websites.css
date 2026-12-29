@@ -26,8 +26,16 @@
     font-size: 12px;
   }
 }
-body:not(:has(.lc-balance:not([hidden]))) #iliam-sites-button {
+/* Keep the public directory available before sign-in, independently of the wallet. */
+body:has(#iliam-login-overlay:not([hidden]), #authModal.show) #iliam-sites-button {
+  z-index: 12001;
   bottom: max(12px, env(safe-area-inset-bottom));
+}
+body :is(#iliam-login-overlay:not([hidden]), #authModal.show) {
+  padding-bottom: calc(60px + env(safe-area-inset-bottom));
+}
+body :is(#iliam-login-overlay:not([hidden]), #authModal.show) .login-card {
+  max-height: calc(100dvh - 84px - env(safe-area-inset-bottom));
 }
 #iliam-sites {
   box-sizing: border-box;

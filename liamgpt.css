@@ -4,3 +4,23 @@
 #memory-dialog{color:#eaf6ff;background:#14263a;border:1px solid #456984;border-radius:18px;max-width:min(520px,calc(100% - 24px));width:100%;padding:20px;box-shadow:0 12px 50px #0008}#memory-dialog::backdrop{background:#0009;backdrop-filter:blur(4px)}#memory-dialog h2{margin:0 0 8px;font-size:20px}#memory-dialog p{color:#adc5d9;font-size:14px;line-height:1.5}#memory-input{width:100%;max-height:50vh;min-height:130px;resize:vertical;background:#0a1729;border:1px solid #49677e;border-radius:12px;padding:12px}.memory-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}.modes{flex-wrap:wrap}.modes button{white-space:nowrap}@media(max-width:360px){.modes button{padding:5px 8px;font-size:12px}.chat-tools button{padding:6px}}
 
 /* Subscription model switch and upgrade dialog */.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.header-actions{display:flex;align-items:center;gap:8px}.brand select{font:inherit;color:inherit;max-width:200px;background:#101f32;border:1px solid #34546c;border-radius:8px;padding:4px 6px;cursor:pointer}.upgrade-pro{background:linear-gradient(#ffb964,#e77522);border-color:#ffbd80;color:#1b160e;font-weight:750}.upgrade-pro:hover:not(:disabled){background:#ffbe79;border-color:#ffd8ad}.upgrade-pro.subscribed{background:#224559;color:#bcefff;border-color:#4f8295}#pro-dialog{color:#eaf6ff;background:#14263a;border:1px solid #456984;border-radius:18px;width:min(440px,calc(100% - 24px));padding:22px;box-shadow:0 12px 50px #0008}#pro-dialog::backdrop{background:#000a;backdrop-filter:blur(4px)}.pro-dialog-head{display:flex;justify-content:space-between;align-items:center}.pro-emblem{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:#a95118;color:#fff2da}.pro-emblem .lg-icon{width:28px;height:28px}#pro-dialog h2{margin:15px 0 6px}.pro-price{font-size:36px;font-weight:800;margin:8px 0}.pro-price span{font-size:14px;color:#adc5d9;font-weight:500}#pro-dialog p,#pro-dialog li{line-height:1.6}#pro-dialog .pro-disclaimer,#pro-status{font-size:12px;color:#b6cde0}#pro-purchase{width:100%;margin-top:10px}@media(max-width:650px){header{flex-wrap:wrap;gap:7px}.header-actions{gap:5px}.brand{gap:7px}.brand select{max-width:145px;font-size:15px}.upgrade-pro{padding:8px;font-size:12px}.upgrade-pro .lg-icon{width:14px;height:14px}.home span{display:none}}
+
+
+/* Keep the floating iLiam shortcuts clear of the prompt, send button and history. */
+body:has(#iliam-sites-button) .shell {
+  height: calc(100dvh - 104px - env(safe-area-inset-bottom));
+  min-height: 390px;
+}
+body:has(#iliam-sites-button) {
+  padding-bottom: calc(104px + env(safe-area-inset-bottom));
+  height: auto;
+}
+body #iliam-notify-panel {
+  max-height: calc(100dvh - 72px);
+  overflow: auto;
+}
+body #iliam-notify-panel button { display: inline-block; }
+@media (max-width: 600px) {
+  body:has(#iliam-sites-button) .shell { min-height: 435px; }
+  .modes button { padding-inline: 7px; gap: 5px; }
+}

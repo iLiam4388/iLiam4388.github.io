@@ -1,7 +1,7 @@
 // Keep the directory available even while the visitor's wallet is loading.
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
-styles.href = 'websites.css?v=1';
+styles.href = 'websites.css?v=2';
 document.head.append(styles);
 
 const sites = [
