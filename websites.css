@@ -1,0 +1,87 @@
+/* Align with the LC balance, leaving room for Chests on the right. */
+#iliam-sites-button {
+  position: fixed;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 46px);
+  z-index: 9000;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: auto;
+  margin: 0;
+  padding: 8px 13px;
+  color: #bafaff;
+  background: #052942;
+  border: 1px solid #38e6ff;
+  border-radius: 999px;
+  box-shadow: 0 3px 14px #0008;
+  font: 700 13px Verdana, sans-serif;
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  #iliam-sites-button {
+    left: max(8px, env(safe-area-inset-left));
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 40px);
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+}
+body:not(:has(.lc-balance:not([hidden]))) #iliam-sites-button {
+  bottom: max(12px, env(safe-area-inset-bottom));
+}
+#iliam-sites {
+  box-sizing: border-box;
+  width: min(390px, calc(100% - 24px));
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 16px;
+  color: #f5fcff;
+  background: linear-gradient(155deg, #0c3150, #07182e 50%);
+  border: 1px solid #45dff4;
+  border-radius: 20px;
+  box-shadow: 0 16px 65px #000a, 0 0 28px #00eeff30;
+  font: 13px/1.45 Verdana, sans-serif;
+  text-align: left;
+}
+#iliam-sites::backdrop { background: #000b1dc9; }
+#iliam-sites .sites-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 12px 4px;
+}
+#iliam-sites h2 { margin: 0; color: white; font: 700 19px/1.25 Verdana, sans-serif; text-shadow: none; }
+#iliam-sites button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  background: #162f48;
+  border: 1px solid #416580;
+  border-radius: 50%;
+  color: white;
+  cursor: pointer;
+}
+#iliam-sites a {
+  display: grid;
+  grid-template-columns: 48px 1fr 18px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  margin-top: 9px;
+  color: #c1d5e8;
+  background: #0d233c;
+  border: 1px solid #30516f;
+  border-radius: 14px;
+  text-decoration: none;
+}
+#iliam-sites img { width: 48px; height: 48px; object-fit: contain; }
+#iliam-sites strong { display: block; margin-bottom: 3px; font-size: 16px; color: white; }
+#iliam-sites a svg { color: #6beaff; }
+#iliam-sites p { font-size: 12px; color: #a8c2d8; margin: 14px 0 0; text-align: center; }
+#iliam-sites-button:hover, #iliam-sites :is(button,a):hover { border-color: cyan; background: #123c59; }
+#iliam-sites-button:focus-visible, #iliam-sites :focus-visible { outline: 3px solid cyan; outline-offset: 2px; }
