@@ -42,9 +42,9 @@ test('catalog renders when local storage is blocked and updates preserve the mou
  const player={remove(){throw Error('player must stay mounted')}};const tile={remove(){this.removed=true}};
  clearGameTiles({children:[player,tile]},player);assert.equal(tile.removed,true);
 });
-test('featured tiles are normal size, inline player begins in top-left, and fullscreen has no chrome',()=>{
+test('featured tiles span two columns and rows, inline player begins in top-left, and fullscreen has no chrome',()=>{
  const html=readFileSync(new URL('../games.html',import.meta.url),'utf8');
- assert.doesNotMatch(html,/\.game-card\.featured\s*\{[^}]*grid-(?:column|row)\s*:\s*span/);
+ assert.match(html,/\.game-card\.featured\s*\{[^}]*grid-column:span 2;grid-row:span 2/);
  assert.match(html,/featured-badge/);
  assert.match(html,/\.player-slot\{grid-column:1 \/ span 4;grid-row:1 \/ span 3/);
  assert.match(html,/<main class="games-grid" id="gamesGrid" tabindex="-1">\s*<section class="player-slot"/);

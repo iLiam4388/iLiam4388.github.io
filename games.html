@@ -23,7 +23,7 @@ header{position:sticky;top:0;z-index:10;background:#02050bcc;border-bottom:3px s
 .games-grid{width:min(1500px,calc(100% - 28px));margin:0 auto 50px;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));grid-auto-flow:dense;grid-auto-rows:170px;gap:16px}
 .game-card{appearance:none;width:100%;padding:0;text-align:left;font:inherit;position:relative;overflow:hidden;border-radius:22px;background:#08101b;border:2px solid #00eaff;box-shadow:0 0 14px #00eaff66;cursor:pointer;text-decoration:none;color:white;transition:.18s ease;min-height:0}
 .game-card:hover{transform:translateY(-4px) scale(1.015);box-shadow:0 0 18px cyan,0 0 36px #00ffff77}
-.game-card.featured{border-color:#ffe600;box-shadow:0 0 14px #ffe60070}
+.game-card.featured{grid-column:span 2;grid-row:span 2;border-color:#ffe600;box-shadow:0 0 14px #ffe60070}
 .game-card img{width:100%;height:100%;object-fit:cover;display:block;background:#07111f}
 .game-card::after{content:"";position:absolute;inset:auto 0 0;height:48%;background:linear-gradient(transparent,#000d 62%,#000 100%);pointer-events:none}
 .game-info{position:absolute;left:14px;right:14px;bottom:12px;z-index:2}
