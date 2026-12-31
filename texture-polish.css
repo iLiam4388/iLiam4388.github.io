@@ -1,0 +1,151 @@
+/* Equipped Store textures: calmer chrome and consistent foregrounds on the
+   main site only. Other and its tools do not load this stylesheet. */
+body.lc-texture[data-lc-skin] {
+  --texture-ground: color-mix(in srgb, var(--skin-input) 91%, var(--skin-edge));
+  --texture-raised: color-mix(in srgb, var(--skin-input) 82%, var(--skin-edge));
+  --texture-border: color-mix(in srgb, var(--skin-edge) 52%, var(--skin-input));
+  --texture-link: color-mix(in srgb, var(--skin-fg) 75%, var(--skin-edge));
+  --texture-selected: color-mix(in srgb, var(--skin-input) 70%, var(--skin-edge));
+  --texture-focus: var(--skin-edge);
+}
+body.lc-texture:is([data-lc-skin="themeRetro"],[data-lc-skin="themeCloud"]) {
+  --texture-ground: #eef5fc;
+  --texture-raised: #dce9f6;
+  --texture-selected: #c5daf0;
+  --texture-link: #234e80;
+  --texture-focus: #285b97;
+}
+/* Keep the texture's material, typography and silhouette. Use softer
+   edges and quieter shadows for the large repeated content surfaces. */
+body.lc-texture[data-lc-skin] :is(.content-card,.review-section,.post,.post-box,.card,.lc-intro,.lc-card,.modal-card,.review-item,.review-reply) {
+  border-color: var(--texture-border) !important;
+}
+body.lc-texture[data-lc-skin]:not([data-lc-skin="themeArcade"],[data-lc-skin="themeRetro"]) :is(.content-card,.review-section,.post,.post-box,.card,.lc-intro,.lc-card,.review-item,.review-reply) {
+  box-shadow: inset 0 1px #ffffff12, 0 4px 16px #0003 !important;
+}
+body.lc-texture[data-lc-skin] :is(.nav a,.back-btn,.home-btn,.download-btn,.post-btn,.tool-btn,.review-btn,.lc-button):hover:not(:disabled) {
+  filter: brightness(1.08);
+  border-color: var(--skin-edge) !important;
+}
+body.lc-texture[data-lc-skin] :is(.content-card,.review-section,.post-text,.comment-text,.lc-intro,.lc-card) a:not([class]) {
+  color: var(--texture-link);
+  text-underline-offset: 3px;
+}
+body.lc-texture[data-lc-skin] :is(.content-card,.review-section,.post-box,.lc-card) :is(p,small) {
+  color: var(--skin-fg);
+}
+body.lc-texture[data-lc-skin] :is(.status,.terminal,.footer,footer) {
+  border-color: var(--texture-border) !important;
+}
+body.lc-texture[data-lc-skin] .game-card:not(.featured) {
+  border-color: var(--texture-border) !important;
+}
+/* Featured gold and destructive red remain semantic signals. */
+body.lc-texture[data-lc-skin] :is(.post.featured,.game-card.featured,#iliam-reviews .review-item.featured) {
+  border-color: #efbd4c !important;
+}
+
+/* LiamGPT needs a complete coherent texture, not just a recolored header
+   and input on top of an unrelated dark chat layout. Keep its geometry. */
+body.lc-texture[data-lc-skin] .shell {
+  background: var(--texture-ground);
+  color: var(--skin-fg);
+}
+body.lc-texture[data-lc-skin] .shell > header {
+  background: var(--skin-surface) !important;
+  border-color: var(--texture-border) !important;
+  box-shadow: 0 2px 10px #0002 !important;
+}
+body.lc-texture[data-lc-skin] .shell :is(aside,.chat-head,.composer) {
+  background: var(--texture-raised);
+  color: var(--skin-fg);
+  border-color: var(--texture-border);
+}
+body.lc-texture[data-lc-skin] .shell :is(.chat,#messages) {
+  background: var(--texture-ground);
+  color: var(--skin-fg);
+}
+body.lc-texture[data-lc-skin] .shell :is(.usage,.bubble,.input-row) {
+  background: var(--skin-input);
+  border-color: var(--texture-border);
+  color: var(--skin-fg);
+  border-radius: clamp(0px,var(--skin-radius),18px);
+  box-shadow: 0 2px 8px #0002;
+}
+body.lc-texture[data-lc-skin] .shell .bubble.mine {
+  background: var(--texture-selected);
+  border-color: var(--texture-border);
+}
+body.lc-texture[data-lc-skin] .shell :is(.sender,.privacy,.privacy small,.privacy .lg-icon,.composer-foot small,#status,#context-note,#model-caption,#quota-note,.usage small,.chat-entry .lg-icon,.examples .lg-icon,.home,.actions button,.actions a) {
+  color: var(--texture-link);
+}
+body.lc-texture[data-lc-skin] .shell :is(.chat-head h2,aside h2,.usage h2,.empty h2,.empty p,.content) {
+  color: var(--skin-fg);
+}
+body.lc-texture[data-lc-skin] .shell .empty {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+body.lc-texture[data-lc-skin] .shell :is(.logo,.empty-logo,.chat-entry,.examples button,.chat-tools button,.modes button,#toggle-history,#login) {
+  color: var(--skin-fg);
+  border-color: var(--texture-border);
+  background: var(--texture-raised);
+  border-radius: clamp(0px,var(--skin-button-radius),12px);
+}
+body.lc-texture[data-lc-skin] .shell :is(.chat-entry,.chat-tools button,.modes button) {
+  background: transparent;
+  border-color: transparent;
+}
+body.lc-texture[data-lc-skin] .shell :is(.chat-entry[aria-current=true],.modes button[aria-pressed=true],.chat-entry:hover:not(:disabled),.chat-tools button:hover:not(:disabled),.examples button:hover:not(:disabled)) {
+  color: var(--skin-fg);
+  background: var(--texture-selected);
+  border-color: var(--texture-border);
+}
+body.lc-texture[data-lc-skin] .shell :is(#new-chat,#send) {
+  color: var(--skin-fg);
+  background: var(--skin-button);
+  border-color: var(--texture-border);
+  border-radius: clamp(0px,var(--skin-button-radius),12px);
+}
+body.lc-texture[data-lc-skin] .shell .input-row #prompt {
+  color: var(--skin-fg) !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+body.lc-texture[data-lc-skin] .shell .input-row:focus-within {
+  border-color: var(--texture-focus);
+  box-shadow: 0 0 0 2px color-mix(in srgb,var(--texture-focus) 30%,transparent);
+}
+body.lc-texture[data-lc-skin] .shell :is(button,a,select):focus-visible {
+  outline-color: var(--texture-focus) !important;
+}
+body.lc-texture[data-lc-skin] .shell #gpt-shortcuts { border-color: var(--texture-border); }
+body.lc-texture[data-lc-skin] .shell #gpt-shortcuts :is(#iliam-sites-button,#iliam-notify-settings) {
+  background: var(--texture-raised);
+  color: var(--skin-fg);
+  border-color: var(--texture-border);
+}
+body.lc-texture[data-lc-skin] :is(#memory-dialog,#pro-dialog) {
+  color: var(--skin-fg);
+  background: var(--skin-surface);
+  border-color: var(--texture-border);
+  border-radius: clamp(0px,var(--skin-radius),20px);
+}
+body.lc-texture[data-lc-skin] :is(#memory-dialog p,#pro-dialog .pro-price span,#pro-dialog .pro-disclaimer,#pro-status) {
+  color: var(--texture-link);
+}
+body.lc-texture[data-lc-skin] :is(#memory-dialog,#pro-dialog) :is(button:not(.primary),textarea) {
+  color: var(--skin-fg);
+  background: var(--texture-raised);
+  border-color: var(--texture-border);
+}
+body.lc-texture[data-lc-skin] .shell :is(button:disabled,select:disabled) { cursor: not-allowed; }
+
+body.lc-texture[data-lc-skin] .shell #model-select {
+  color: var(--skin-fg) !important;
+  background: var(--texture-ground) !important;
+  border-color: var(--texture-border) !important;
+}
