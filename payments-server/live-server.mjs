@@ -144,6 +144,7 @@ app.post('/checkout-status',authorize,async(req,res)=>{
 // Separate recurring subscription billing; never credits the coin wallet.
 const proPublic=process.env.LIAMGPT_PRO_PUBLIC_CHECKOUT_ENABLED==='true';
 const proPrice=process.env.LIAMGPT_PRO_PRICE_ID||'';
+const legacyProPrice=process.env.LIAMGPT_PRO_LEGACY_PRICE_ID||'';
 const proPortal=process.env.LIAMGPT_PRO_PORTAL_CONFIGURATION_ID||'';
 const proEnabled=()=>enabled&&process.env.LIAMGPT_PRO_CHECKOUT_ENABLED==='true'&&/^price_[A-Za-z0-9]+$/.test(proPrice)&&/^bpc_[A-Za-z0-9]+$/.test(proPortal);
 const proRef=uid=>db.collection('liamGptProSubscriptions').doc(uid);
@@ -153,7 +154,7 @@ async function reconcilePro(subId,expectedUid){
  if(typeof subId!=='string'||!subId.startsWith('sub_'))return null;
  const sub=await stripe.subscriptions.retrieve(subId,{expand:['latest_invoice','items.data.price']});
  const uid=sub.metadata?.uid;if(sub.metadata?.app!==PRO_APP||!validProUid(uid)||(expectedUid&&uid!==expectedUid))return null;
- const state=subscriptionSnapshot(sub,proPrice);
+ const state=subscriptionSnapshot(sub,proPrice,Date.now(),legacyProPrice);
  if(!state.valid)throw Error('LiamGPT Pro price or identity mismatch');
  const customer=typeof sub.customer==='string'?sub.customer:sub.customer?.id;
  if(typeof customer!=='string'||!customer.startsWith('cus_'))throw Error('Pro customer missing');
@@ -225,8 +226,14 @@ app.post('/pro/checkout',proAuthorize,async(req,res)=>{
   });
   if(lease.denied)return res.status(409).json({error:'A subscription or checkout is already in progress.'});
   if(lease.session){
-   const previous=await stripe.checkout.sessions.retrieve(lease.session);
-   if(previous.status==='open'&&previous.url&&previous.metadata?.uid===req.uid)return res.json({url:previous.url});
+   const previous=await stripe.checkout.sessions.retrieve(lease.session,{expand:['line_items.data.price']});
+   if(previous.status==='open'){
+    if(previous.metadata?.app!==PRO_APP||previous.metadata?.uid!==req.uid||previous.client_reference_id!==req.uid)throw Error('Checkout ownership mismatch');
+    const items=previous.line_items?.data;
+    if(previous.url&&items?.length===1&&items[0].quantity===1&&validProPrice(items[0].price,proPrice))return res.json({url:previous.url});
+    // Do not reopen an unpaid checkout using the former $5 recurring price.
+    await stripe.checkout.sessions.expire(previous.id);
+   }
    if(previous.status==='complete'){await proSession(previous,req.uid);return res.status(409).json({error:'Checkout already completed. Refresh LiamGPT.'});}
    await ref.set({pendingSession:null,checkoutLeaseUntil:0},{merge:true});return res.status(409).json({error:'Previous checkout expired. Try again.'});
   }

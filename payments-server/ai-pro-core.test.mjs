@@ -1,6 +1,6 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {PRO_APP,PRO_MODEL,PRO_FREE_MODEL,proEntitled,selectProModel,subscriptionSnapshot,proPurchaseAccess,liamGptAccess,AI_POLICY_VERSION,aiDefaults,aiLimitsFrom} from './ai-pro-core.mjs';
-const now=1700000000000;const price={id:'price_test',livemode:true,currency:'usd',unit_amount:500,recurring:{interval:'month',interval_count:1,usage_type:'licensed'}};
-const sub={livemode:true,metadata:{app:PRO_APP,uid:'uid'},status:'active',items:{data:[{quantity:1,price,current_period_end:now/1000+1000}]},latest_invoice:{status:'paid',currency:'usd',amount_paid:500}};
+import test from 'node:test';import assert from 'node:assert/strict';import {PRO_APP,PRO_MODEL,PRO_FREE_MODEL,proEntitled,selectProModel,subscriptionSnapshot,validProPrice,proPurchaseAccess,liamGptAccess,AI_POLICY_VERSION,aiDefaults,aiLimitsFrom} from './ai-pro-core.mjs';
+const now=1700000000000;const price={id:'price_test',livemode:true,currency:'usd',unit_amount:200,recurring:{interval:'month',interval_count:1,usage_type:'licensed'}};
+const sub={livemode:true,metadata:{app:PRO_APP,uid:'uid'},status:'active',items:{data:[{quantity:1,price,current_period_end:now/1000+1000}]},latest_invoice:{status:'paid',currency:'usd',amount_paid:200}};
 test('Pro is server-verified and expires',()=>{assert.equal(proEntitled({active:true,livemode:true,subscriptionId:'sub_x',periodEnd:now+1},now),true);assert.equal(proEntitled({active:true,livemode:false,subscriptionId:'sub_x',periodEnd:now+1},now),false);assert.equal(proEntitled({active:true,livemode:true,subscriptionId:'sub_x',periodEnd:now},now),false);});
 test('default Pro and explicit free selection',()=>{assert.equal(selectProModel(undefined,true),PRO_MODEL);assert.equal(selectProModel('free',true),PRO_FREE_MODEL);assert.equal(selectProModel('pro',false),PRO_FREE_MODEL);});
 test('only correct paid active subscription qualifies',()=>{assert.equal(subscriptionSnapshot(sub,'price_test',now).active,true);assert.equal(subscriptionSnapshot({...sub,status:'past_due'},'price_test',now).active,false);assert.equal(subscriptionSnapshot({...sub,latest_invoice:{status:'open'}},'price_test',now).active,false);assert.equal(subscriptionSnapshot(sub,'price_wrong',now).active,false);});
@@ -53,4 +53,18 @@ test('shared caps remain separately configurable and capped',()=>{
  assert.deepEqual(aiLimitsFrom({globalText:9999,globalImage:9999}),{...aiDefaults});
  assert.deepEqual(aiLimitsFrom({globalText:500,globalImage:50}),{...aiDefaults});
  assert.deepEqual(aiLimitsFrom({globalText:-1,globalImage:'10'}),{...aiDefaults});
+});
+
+test('new checkout requires the $2 live monthly price; legacy $5 is only valid for its own paid subscription',()=>{
+ const oldPrice={...price,id:'price_legacy',unit_amount:500};
+ const oldSub={...sub,items:{data:[{...sub.items.data[0],price:oldPrice}]},latest_invoice:{...sub.latest_invoice,amount_paid:500}};
+ assert.equal(validProPrice(price,'price_test'),true);
+ assert.equal(validProPrice(oldPrice,'price_legacy'),false);
+ assert.equal(validProPrice({...price,livemode:false},'price_test'),false);
+ assert.equal(validProPrice({...price,unit_amount:100},'price_test'),false);
+ assert.equal(subscriptionSnapshot(oldSub,'price_test',now,'price_legacy').active,true);
+ assert.equal(subscriptionSnapshot(oldSub,'price_test',now).active,false);
+ assert.equal(subscriptionSnapshot({...oldSub,latest_invoice:{...oldSub.latest_invoice,amount_paid:200}},'price_test',now,'price_legacy').active,false);
+ assert.equal(subscriptionSnapshot({...sub,latest_invoice:{...sub.latest_invoice,amount_paid:199}},'price_test',now,'price_legacy').active,false);
+ assert.equal(subscriptionSnapshot(sub,'price_test',now,'price_legacy').active,true);
 });
