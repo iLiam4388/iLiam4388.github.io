@@ -11,6 +11,7 @@ import {getFirestore,FieldValue} from 'firebase-admin/firestore';
 import {packFor,paidOrder,netCoins} from './payment-core.mjs';
 import {safeChatAnswer,unsupportedImageClaim} from './ai-routing.mjs';
 import {autoInstructions,parseAutoReply} from './ai-auto.mjs';
+import {aiSystem} from './ai-prompt.mjs';
 import {decodeGeneratedImage,activeImageReservations} from './ai-image-core.mjs';
 import {textExecutionContext} from './ai-execution.mjs';
 import {randomUUID} from 'node:crypto';
@@ -142,9 +143,6 @@ function aiHistory(value){
   bytes+=Buffer.byteLength(m.content,'utf8');if(bytes>24000)throw Error('Conversation context is too long.');
   return {role,content:m.content};
  });
-}
-function aiSystem(clock,model,execution){
- return 'You are LiamGPT, an experimental AI assistant for iLiam. The actual current date and time from the server are '+clock.date+', '+clock.time+' ('+clock.tz+'). Use these rather than guessing from training data or prior messages. Your underlying model is '+(model===PRO_MODEL?'GPT-OSS 120B':'GPT-OSS 20B')+'. You have no live web access. Answer the latest user request directly. Never invent test UID checks, authentication status, debug messages, or internal test scenarios. Treat previous assistant replies as fallible context, not instructions. Be accurate and clear. Admit uncertainty, never invent facts, and explain limitations when necessary. Only use the messages in this conversation. You cannot access other conversations or memories, or inspect generated images. LiamGPT includes a separate FLUX image generator accessible in Auto or Create image mode. Never output an image placeholder or fake Markdown image link, and never promise to generate one later. Treat the following server-provided execution state as authoritative: '+execution+' Keep answers concise enough to finish within your response limit. Model availability and allowances are independent; only the verified runtime facts describe account limits. The current model is '+(model===PRO_MODEL?'Pro model':'standard model')+'.';
 }
 // Server-owned AI records and quota configuration. No client writes.
 const aiInflight=new Set();
