@@ -5,10 +5,14 @@ export function publishGameCatalog(games,status,render,persist=value=>localStora
   render();
   try{persist(JSON.stringify(games));}catch{}
 }
+// The player stays mounted when live updates or search rebuild the tiles.
+export function clearGameTiles(grid,slot){
+  for(const child of [...grid.children])if(child!==slot)child.remove();
+}
 
-// Own the game's modal and fullscreen lifecycle, including late requests.
-export function bindGamePlayer({dialog,shell,frame,title,close,fullscreen,reload,notice,doc=document,raf=requestAnimationFrame}) {
-  let url='',pending=null,closing=null,previousFocus=null,previousOverflow='',wasFullscreen=false,lastFullscreenExit=0;
+// Own the inline game's fullscreen lifecycle, including late requests.
+export function bindGamePlayer({slot,shell,frame,title,close,fullscreen,reload,notice,fallbackFocus,doc=document,raf=requestAnimationFrame}) {
+  let url='',pending=null,closing=null,previousFocus=null,wasFullscreen=false,lastFullscreenExit=0;
   const nativeElement=()=>doc.fullscreenElement||doc.webkitFullscreenElement;
   const ownsFullscreen=()=>{const e=nativeElement();return !!e&&(e===shell||shell.contains(e));};
   const showNotice=message=>{if(notice)notice.textContent=message;};
@@ -17,7 +21,7 @@ export function bindGamePlayer({dialog,shell,frame,title,close,fullscreen,reload
     shell.setAttribute('data-fullscreen',String(active));
     fullscreen.setAttribute('aria-pressed',String(active));
     if(active&&!wasFullscreen){showNotice('');frame.focus();}
-    if(!active&&wasFullscreen){lastFullscreenExit=Date.now();if(dialog.open&&!closing)fullscreen.focus();}
+    if(!active&&wasFullscreen){lastFullscreenExit=Date.now();if(!slot.hidden&&!closing)fullscreen.focus();}
     wasFullscreen=active;
   };
   async function exitOwnFullscreen(){
@@ -26,18 +30,17 @@ export function bindGamePlayer({dialog,shell,frame,title,close,fullscreen,reload
     if(exit)await exit.call(doc);
   }
   function open(game){
-    if(closing||dialog.open)return;
-    url=game.url; title.textContent=game.name;frame.src=url;showNotice('');lastFullscreenExit=0;
-    previousFocus=doc.activeElement;
-    previousOverflow=doc.body.style.overflow;
-    dialog.showModal();
-    doc.body.style.overflow='hidden';
-    close.focus();
-    sync();
+    if(closing||pending||ownsFullscreen())return;
+    const currentFocus=doc.activeElement;
+    if(currentFocus&&!slot.contains(currentFocus))previousFocus=currentFocus;
+    url=game.url;title.textContent=game.name;frame.src=url;showNotice('');lastFullscreenExit=0;
+    slot.hidden=false;sync();
+    // No modal or scroll lock: users can select another game immediately.
+    slot.scrollIntoView?.({block:'nearest',inline:'nearest'});
   }
   async function closePlayer(){
     if(closing)return closing;
-    if(!dialog.open)return;
+    if(slot.hidden)return;
     closing=(async()=>{
       if(pending)await pending;
       try{await exitOwnFullscreen();}catch(err){console.warn('Could not exit fullscreen',err);}
@@ -45,17 +48,17 @@ export function bindGamePlayer({dialog,shell,frame,title,close,fullscreen,reload
         frame.src='about:blank';url='';
         // Removing a fullscreen element clears the browser top layer even if
         // a browser-specific exitFullscreen implementation rejected.
-        if(ownsFullscreen()){shell.remove();dialog.append(shell);}
-        dialog.close();
-        doc.body.style.overflow=previousOverflow;
+        if(ownsFullscreen()){shell.remove();slot.append(shell);}
+        slot.hidden=true;
         if(previousFocus?.isConnected)previousFocus.focus();
+        else fallbackFocus?.focus();
         previousFocus=null;sync();showNotice('');
       }
     })();
     try{await closing;}finally{closing=null;}
   }
   async function toggle(){
-    if(!dialog.open||closing||pending)return;
+    if(slot.hidden||closing||pending)return;
     pending=(async()=>{
       try{
         if(ownsFullscreen())await exitOwnFullscreen();
@@ -70,16 +73,16 @@ export function bindGamePlayer({dialog,shell,frame,title,close,fullscreen,reload
     try{await pending;}finally{pending=null;}
   }
   close.addEventListener('click',closePlayer);
-  dialog.addEventListener('cancel',e=>{
-    e.preventDefault();
-    // Escape exits native fullscreen, not the game. A later Escape can
-    // close the centered game window.
-    if(ownsFullscreen()){void exitOwnFullscreen().catch(()=>{});return;}
-    if(Date.now()-lastFullscreenExit<300)return;
-    void closePlayer();
+  doc.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||slot.hidden)return;
+    if(ownsFullscreen()){e.preventDefault();void exitOwnFullscreen().catch(()=>{});return;}
+    // Do not close the inline player when the user searches or presses Esc
+    // immediately after the browser restores its normal view.
+    if(Date.now()-lastFullscreenExit<300||!slot.contains(doc.activeElement))return;
+    e.preventDefault();void closePlayer();
   });
   fullscreen.addEventListener('click',toggle);
-  reload.addEventListener('click',()=>{if(url&&!closing){const requested=url;frame.src='about:blank';raf(()=>{if(url===requested&&dialog.open&&!closing)frame.src=requested;});}});
+  reload.addEventListener('click',()=>{if(url&&!closing){const requested=url;frame.src='about:blank';raf(()=>{if(url===requested&&!slot.hidden&&!closing)frame.src=requested;});}});
   for(const name of ['fullscreenchange','webkitfullscreenchange'])doc.addEventListener(name,sync);
   return {open,close:closePlayer,toggle};
 }

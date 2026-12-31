@@ -57,9 +57,9 @@ footer{padding:24px;text-align:center;color:cyan;border-top:2px solid #00ffff55;
 .admin-login-note{font-size:12px;color:#b9dbe8;margin:0 0 14px}
 @media(max-width:650px){.admin-grid{grid-template-columns:1fr}.admin-field.full{grid-column:auto}}
 
-.player-overlay{position:fixed;inset:0;margin:auto;padding:0;width:min(960px,76vw);height:min(620px,78dvh);max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border:2px solid #00eaff;border-radius:16px;background:#000;display:none;overflow:hidden;box-shadow:0 12px 45px #0009,0 0 12px #00ffff55}
-.player-overlay[open]{display:flex}
-.player-overlay::backdrop{background:#0006}
+.player-slot{grid-column:1 / span 4;grid-row:1 / span 3;min-width:0;min-height:0;overflow:hidden;border:2px solid #00eaff;border-radius:16px;background:#000;box-shadow:0 0 14px #00ffff55;scroll-margin-top:96px}
+@media(max-width:1100px){.player-slot{grid-column:1 / span 3}}
+@media(max-width:850px){.player-slot{grid-column:1 / span 2}}
 #playerOverlay #playerShell{width:100%;height:100%;min-height:0;max-width:none;max-height:none;display:flex;flex-direction:column;background:#000;overflow:hidden;border:0!important;border-radius:0!important;box-shadow:none!important}
 #playerOverlay #playerShell:fullscreen{width:100vw;height:100vh;max-width:none;max-height:none;background:#000!important}
 #playerOverlay #playerShell:-webkit-full-screen{width:100vw;height:100vh;max-width:none;max-height:none;background:#000!important}
@@ -73,7 +73,7 @@ footer{padding:24px;text-align:center;color:cyan;border-top:2px solid #00ffff55;
 .player-btn{border:2px solid cyan;background:#001b2d;color:#fff;padding:9px 13px;border-radius:10px;font-weight:900;cursor:pointer;box-shadow:0 0 10px #00ffff55}
 .player-btn:hover{box-shadow:0 0 16px cyan}
 .player-frame{width:100%;height:0;min-height:0;border:0;background:#000;flex:1 1 0}
-@media(max-width:600px){.player-overlay{width:calc(100vw - 24px);height:min(620px,75dvh)}.player-bar{flex-wrap:wrap}.player-title{width:100%;flex-basis:100%}}
+@media(max-width:600px){.player-bar{flex-wrap:wrap}.player-title{width:100%;flex-basis:100%}}
 #adminLoginView{display:none!important}
 #pcOnlyNotice{width:min(620px,calc(100% - 32px));margin:40px auto;padding:32px;text-align:center;border:2px solid cyan;border-radius:22px;background:#03111e;box-shadow:0 0 24px #00ffff55}#pcOnlyNotice h2{color:#9ffcff}#pcOnlyNotice p{line-height:1.6}body.lc-texture #pcOnlyNotice{background:var(--skin-surface)!important;color:var(--skin-fg)!important;border:var(--skin-border-width,1px) var(--skin-border-style,solid) var(--skin-edge)!important;border-radius:var(--skin-radius)!important;box-shadow:var(--skin-shadow)!important;font-family:var(--skin-font)!important}body.lc-texture #pcOnlyNotice h2{color:var(--skin-fg)!important;font-family:var(--skin-heading)!important;text-shadow:var(--skin-title-shadow)!important}body.lc-texture #pcOnlyNotice p{color:var(--skin-muted)!important}body.lc-texture #pcOnlyNotice svg{color:var(--skin-edge)!important;stroke:currentColor!important}body.lc-texture[data-lc-skin="themeRetro"] #pcOnlyNotice{border-top:8px solid #387ac9!important}body.lc-texture[data-lc-skin="themeCyber"] #pcOnlyNotice{border-left:3px solid #49ff9b!important}html.pc-only .games-grid,html.pc-only .status,html.pc-only .search,html.pc-only .bottom-admin-wrap{display:none!important}html.pc-only #pcOnlyNotice{display:block!important}</style>
 <link rel="stylesheet" href="nav-badges.css?v=1">
@@ -95,7 +95,20 @@ footer{padding:24px;text-align:center;color:cyan;border-top:2px solid #00ffff55;
   <p>Pick a game and play! AND NO ADS!</p>
 </section>
 <div class="status" id="status">Connecting to Firebase…</div>
-<section id="pcOnlyNotice" hidden><svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="color:cyan" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M7 21h10"/></svg><h2>PC devices only</h2><p>The iLiam Games section is only available on desktop and laptop computers. Phones and tablets are not supported.</p><a class="home-btn" href="index.html">Back to iLiam</a></section><main class="games-grid" id="gamesGrid"></main>
+<section id="pcOnlyNotice" hidden><svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="color:cyan" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M7 21h10"/></svg><h2>PC devices only</h2><p>The iLiam Games section is only available on desktop and laptop computers. Phones and tablets are not supported.</p><a class="home-btn" href="index.html">Back to iLiam</a></section><main class="games-grid" id="gamesGrid" tabindex="-1">
+<section class="player-slot" id="playerOverlay" aria-labelledby="playerTitle" hidden>
+  <div class="player-shell" id="playerShell">
+    <div class="player-bar">
+      <div class="player-title" id="playerTitle">Game</div>
+      <button class="player-btn" id="reloadGame" type="button">↻ Reload</button>
+      <button class="player-btn" id="fullscreenGame" type="button">⛶ Full Screen</button>
+      <button class="player-btn" id="closeGame" type="button">✕ Close</button>
+    </div>
+    <div class="player-notice" id="playerFullscreenNotice" role="status"></div>
+    <iframe id="gameFrame" class="player-frame" title="Game player" allow="autoplay; fullscreen; gamepad" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  </div>
+</section>
+</main>
 <div class="bottom-admin-wrap"><button class="admin-btn" id="adminButton" type="button" hidden>⚙ ADMIN</button></div>
 <footer>© <span data-copyright-year>2026</span> iLiam</footer>
 
@@ -138,21 +151,10 @@ footer{padding:24px;text-align:center;color:cyan;border-top:2px solid #00ffff55;
   </div>
 </div>
 
-<dialog class="player-overlay" id="playerOverlay" aria-labelledby="playerTitle">
-  <div class="player-shell" id="playerShell">
-    <div class="player-bar">
-      <div class="player-title" id="playerTitle">Game</div>
-      <button class="player-btn" id="reloadGame" type="button">↻ Reload</button>
-      <button class="player-btn" id="fullscreenGame" type="button">⛶ Full Screen</button>
-      <button class="player-btn" id="closeGame" type="button">✕ Close</button>
-    </div>
-    <div class="player-notice" id="playerFullscreenNotice" role="status"></div>
-    <iframe id="gameFrame" class="player-frame" title="Game player" allow="autoplay; fullscreen; gamepad" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
-  </div>
-</dialog>
+
 
 <script type="module">
-import{bindGamePlayer,publishGameCatalog}from"./game-player.mjs?v=2";
+import{bindGamePlayer,publishGameCatalog,clearGameTiles}from"./game-player.mjs?v=3";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import{getFirestore,collection,onSnapshot,query,orderBy,addDoc,doc,getDoc}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
@@ -218,7 +220,7 @@ function closeAdmin(){
   adminOverlay.setAttribute('aria-hidden','true');
   adminMessage.textContent='';
   adminPassword.value='';
-  if(!playerOverlay.open)document.body.style.overflow='';
+  document.body.style.overflow='';
 }
 function resetAdminForm(){
   gameName.value='New Game';gameUrl.value='';gameImage.value='';gameDescription.value='';
@@ -280,13 +282,13 @@ function safeUrl(value){
 }
 
 
-const gamePlayer=bindGamePlayer({dialog:playerOverlay,shell:playerShell,frame:gameFrame,title:playerTitle,close:closeGame,fullscreen:fullscreenGame,reload:reloadGame,notice:document.getElementById("playerFullscreenNotice")});
+const gamePlayer=bindGamePlayer({slot:playerOverlay,shell:playerShell,frame:gameFrame,title:playerTitle,close:closeGame,fullscreen:fullscreenGame,reload:reloadGame,notice:document.getElementById("playerFullscreenNotice"),fallbackFocus:grid});
 function openGame(game){gamePlayer.open(game)}
 
 function render(){
   const term=search.value.trim().toLowerCase();
   const filtered=games.filter(g=>!term||g.name.toLowerCase().includes(term)||(g.description||'').toLowerCase().includes(term));
-  grid.replaceChildren();
+  clearGameTiles(grid,playerOverlay);
   if(!filtered.length){
     const empty=document.createElement('div');
     empty.className='empty';
