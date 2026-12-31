@@ -10,8 +10,15 @@ export function clearGameTiles(grid,slot){
   for(const child of [...grid.children])if(child!==slot)child.remove();
 }
 
+// Keep tiles mounted and in catalogue order. Only the active game is hidden.
+export function syncGameTiles(grid,activeId){
+  for(const child of grid.children){
+    if(child.dataset?.gameId!==undefined)child.hidden=activeId!==null&&child.dataset.gameId===activeId;
+  }
+}
+
 // Own the inline game's fullscreen lifecycle, including late requests.
-export function bindGamePlayer({slot,shell,frame,title,close,fullscreen,reload,notice,fallbackFocus,doc=document,raf=requestAnimationFrame}) {
+export function bindGamePlayer({slot,shell,frame,title,close,fullscreen,reload,notice,fallbackFocus,onGameChange=()=>{},doc=document,raf=requestAnimationFrame}) {
   let url='',pending=null,closing=null,previousFocus=null,wasFullscreen=false,lastFullscreenExit=0;
   const nativeElement=()=>doc.fullscreenElement||doc.webkitFullscreenElement;
   const ownsFullscreen=()=>{const e=nativeElement();return !!e&&(e===shell||shell.contains(e));};
@@ -34,7 +41,8 @@ export function bindGamePlayer({slot,shell,frame,title,close,fullscreen,reload,n
     const currentFocus=doc.activeElement;
     if(currentFocus&&!slot.contains(currentFocus))previousFocus=currentFocus;
     url=game.url;title.textContent=game.name;frame.src=url;showNotice('');lastFullscreenExit=0;
-    slot.hidden=false;sync();
+    slot.hidden=false;onGameChange(game);sync();
+    if(currentFocus?.hidden)close.focus();
     // No modal or scroll lock: users can select another game immediately.
     slot.scrollIntoView?.({block:'nearest',inline:'nearest'});
   }
@@ -49,7 +57,7 @@ export function bindGamePlayer({slot,shell,frame,title,close,fullscreen,reload,n
         // Removing a fullscreen element clears the browser top layer even if
         // a browser-specific exitFullscreen implementation rejected.
         if(ownsFullscreen()){shell.remove();slot.append(shell);}
-        slot.hidden=true;
+        slot.hidden=true;onGameChange(null);
         if(previousFocus?.isConnected)previousFocus.focus();
         else fallbackFocus?.focus();
         previousFocus=null;sync();showNotice('');

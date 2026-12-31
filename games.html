@@ -154,7 +154,7 @@ footer{padding:24px;text-align:center;color:cyan;border-top:2px solid #00ffff55;
 
 
 <script type="module">
-import{bindGamePlayer,publishGameCatalog,clearGameTiles}from"./game-player.mjs?v=3";
+import{bindGamePlayer,publishGameCatalog,clearGameTiles,syncGameTiles}from"./game-player.mjs?v=4";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import{getFirestore,collection,onSnapshot,query,orderBy,addDoc,doc,getDoc}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
@@ -282,7 +282,8 @@ function safeUrl(value){
 }
 
 
-const gamePlayer=bindGamePlayer({slot:playerOverlay,shell:playerShell,frame:gameFrame,title:playerTitle,close:closeGame,fullscreen:fullscreenGame,reload:reloadGame,notice:document.getElementById("playerFullscreenNotice"),fallbackFocus:grid});
+let activeGameId=null;
+const gamePlayer=bindGamePlayer({slot:playerOverlay,shell:playerShell,frame:gameFrame,title:playerTitle,close:closeGame,fullscreen:fullscreenGame,reload:reloadGame,notice:document.getElementById("playerFullscreenNotice"),fallbackFocus:grid,onGameChange:game=>{activeGameId=game?.id??null;syncGameTiles(grid,activeGameId);}});
 function openGame(game){gamePlayer.open(game)}
 
 function render(){
@@ -299,6 +300,7 @@ function render(){
     const a=document.createElement('button');
     a.type='button';
     a.className='game-card'+(g.featured?' featured':'');
+    a.dataset.gameId=g.id;
     a.addEventListener('click',()=>openGame(g));
 
     const img=document.createElement('img');
@@ -321,6 +323,7 @@ function render(){
     const desc=document.createElement('div');desc.className='game-desc';desc.textContent=g.description||'Play now';
     info.append(name,desc);a.append(info);grid.append(a);
   }
+  syncGameTiles(grid,activeGameId);
 }
 
 search.addEventListener('input',render);
