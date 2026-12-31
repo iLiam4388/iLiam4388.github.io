@@ -57,19 +57,22 @@ footer{padding:24px;text-align:center;color:cyan;border-top:2px solid #00ffff55;
 .admin-login-note{font-size:12px;color:#b9dbe8;margin:0 0 14px}
 @media(max-width:650px){.admin-grid{grid-template-columns:1fr}.admin-field.full{grid-column:auto}}
 
-.player-overlay{position:fixed;inset:0;z-index:9999;background:rgba(0,5,12,.94);display:none;align-items:center;justify-content:center;padding:18px}
-.player-overlay.open{display:flex}
-.player-shell{width:min(1500px,100%);height:min(900px,95vh);display:flex;flex-direction:column;background:#000;border:2px solid cyan;border-radius:18px;overflow:hidden;box-shadow:0 0 22px cyan,0 0 60px #00ffff55}
-.player-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#03111e;border-bottom:2px solid #00ffff99}
+.player-overlay{position:fixed;inset:0;margin:0;padding:0;width:100%;max-width:none;height:100%;max-height:none;border:0;background:#000;display:none;overflow:hidden}
+.player-overlay[open]{display:flex}
+.player-overlay::backdrop{background:#000}
+#playerOverlay #playerShell{width:100%;height:100%;min-height:0;max-width:none;max-height:none;display:flex;flex-direction:column;background:#000;overflow:hidden;border:0!important;border-radius:0!important;box-shadow:none!important}
+#playerOverlay #playerShell:is(:fullscreen,:-webkit-full-screen){width:100vw;height:100vh;max-width:none;max-height:none}
+.player-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#03111e;border-bottom:2px solid #00ffff99;flex-shrink:0}
 .player-title{font-weight:900;color:white;text-shadow:0 0 8px cyan;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .player-btn{border:2px solid cyan;background:#001b2d;color:#fff;padding:9px 13px;border-radius:10px;font-weight:900;cursor:pointer;box-shadow:0 0 10px #00ffff55}
 .player-btn:hover{box-shadow:0 0 16px cyan}
-.player-frame{width:100%;height:100%;border:0;background:#000;flex:1}
-@media(max-width:600px){.player-overlay{padding:0}.player-shell{height:100vh;border-radius:0;border-left:0;border-right:0}.player-bar{flex-wrap:wrap}.player-title{width:100%;flex-basis:100%}}
+.player-frame{width:100%;height:0;min-height:0;border:0;background:#000;flex:1 1 0}
+@media(max-width:600px){.player-bar{flex-wrap:wrap}.player-title{width:100%;flex-basis:100%}}
 #adminLoginView{display:none!important}
 #pcOnlyNotice{width:min(620px,calc(100% - 32px));margin:40px auto;padding:32px;text-align:center;border:2px solid cyan;border-radius:22px;background:#03111e;box-shadow:0 0 24px #00ffff55}#pcOnlyNotice h2{color:#9ffcff}#pcOnlyNotice p{line-height:1.6}body.lc-texture #pcOnlyNotice{background:var(--skin-surface)!important;color:var(--skin-fg)!important;border:var(--skin-border-width,1px) var(--skin-border-style,solid) var(--skin-edge)!important;border-radius:var(--skin-radius)!important;box-shadow:var(--skin-shadow)!important;font-family:var(--skin-font)!important}body.lc-texture #pcOnlyNotice h2{color:var(--skin-fg)!important;font-family:var(--skin-heading)!important;text-shadow:var(--skin-title-shadow)!important}body.lc-texture #pcOnlyNotice p{color:var(--skin-muted)!important}body.lc-texture #pcOnlyNotice svg{color:var(--skin-edge)!important;stroke:currentColor!important}body.lc-texture[data-lc-skin="themeRetro"] #pcOnlyNotice{border-top:8px solid #387ac9!important}body.lc-texture[data-lc-skin="themeCyber"] #pcOnlyNotice{border-left:3px solid #49ff9b!important}html.pc-only .games-grid,html.pc-only .status,html.pc-only .search,html.pc-only .bottom-admin-wrap{display:none!important}html.pc-only #pcOnlyNotice{display:block!important}</style>
 <link rel="stylesheet" href="nav-badges.css?v=1">
 <script>const mobileGamesDevice=(/Android|iPhone|iPad|iPod|Mobile|Tablet|Silk/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||navigator.userAgentData?.mobile===true);if(mobileGamesDevice)document.documentElement.classList.add('pc-only');</script><link rel="stylesheet" href="/account-widget.css?v=media-preview-2">
+<link rel="stylesheet" href="texture-polish.css?v=1">
 </head>
 <body>
 <header>
@@ -129,7 +132,7 @@ footer{padding:24px;text-align:center;color:cyan;border-top:2px solid #00ffff55;
   </div>
 </div>
 
-<div class="player-overlay" id="playerOverlay" aria-hidden="true">
+<dialog class="player-overlay" id="playerOverlay" aria-labelledby="playerTitle">
   <div class="player-shell" id="playerShell">
     <div class="player-bar">
       <div class="player-title" id="playerTitle">Game</div>
@@ -139,9 +142,10 @@ footer{padding:24px;text-align:center;color:cyan;border-top:2px solid #00ffff55;
     </div>
     <iframe id="gameFrame" class="player-frame" title="Game player" allow="autoplay; fullscreen; gamepad" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
   </div>
-</div>
+</dialog>
 
 <script type="module">
+import{bindGamePlayer}from"./game-player.mjs?v=1";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
 import{getFirestore,collection,onSnapshot,query,orderBy,addDoc,doc,getDoc}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
 import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
@@ -191,7 +195,6 @@ const gameOrder=document.getElementById('gameOrder');
 const createGame=document.getElementById('createGame');
 const createBlankGame=document.getElementById('createBlankGame');
 const resetGameForm=document.getElementById('resetGameForm');
-let currentGameUrl='';
 let games=[];
 
 
@@ -208,7 +211,7 @@ function closeAdmin(){
   adminOverlay.setAttribute('aria-hidden','true');
   adminMessage.textContent='';
   adminPassword.value='';
-  if(!playerOverlay.classList.contains('open'))document.body.style.overflow='';
+  if(!playerOverlay.open)document.body.style.overflow='';
 }
 function resetAdminForm(){
   gameName.value='New Game';gameUrl.value='';gameImage.value='';gameDescription.value='';
@@ -270,33 +273,8 @@ function safeUrl(value){
 }
 
 
-function openGame(game){
-  currentGameUrl=game.url;
-  playerTitle.textContent=game.name;
-  gameFrame.src=game.url;
-  playerOverlay.classList.add('open');
-  playerOverlay.setAttribute('aria-hidden','false');
-  document.body.style.overflow='hidden';
-}
-
-function closePlayer(){
-  playerOverlay.classList.remove('open');
-  playerOverlay.setAttribute('aria-hidden','true');
-  gameFrame.src='about:blank';
-  currentGameUrl='';
-  document.body.style.overflow='';
-}
-
-closeGame.addEventListener('click',closePlayer);
-playerOverlay.addEventListener('click',e=>{if(e.target===playerOverlay)closePlayer()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&playerOverlay.classList.contains('open'))closePlayer()});
-reloadGame.addEventListener('click',()=>{if(currentGameUrl){gameFrame.src='about:blank';requestAnimationFrame(()=>gameFrame.src=currentGameUrl)}});
-fullscreenGame.addEventListener('click',async()=>{
-  try{
-    if(!document.fullscreenElement)await playerShell.requestFullscreen();
-    else await document.exitFullscreen();
-  }catch(err){console.error('Fullscreen failed',err)}
-});
+const gamePlayer=bindGamePlayer({dialog:playerOverlay,shell:playerShell,frame:gameFrame,title:playerTitle,close:closeGame,fullscreen:fullscreenGame,reload:reloadGame});
+function openGame(game){gamePlayer.open(game)}
 
 function render(){
   const term=search.value.trim().toLowerCase();

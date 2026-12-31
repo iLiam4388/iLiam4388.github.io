@@ -6,6 +6,12 @@ on:
       - 'liamgpt.js'
       - 'liamgpt.html'
       - 'tests/liamgpt-image-cache.test.mjs'
+      - 'texture-polish.css'
+      - 'lithium-test.css'
+      - 'game-player.mjs'
+      - 'games.html'
+      - 'tests/game-player.test.mjs'
+      - 'tests/texture-polish.test.mjs'
       - '.github/workflows/liamgpt-regression.yml'
   workflow_dispatch:
 permissions:
@@ -25,4 +31,4 @@ jobs:
       - run: |
           node --check payments-server/server.mjs
           node --input-type=module --check < liamgpt.js
-          node --test tests/liamgpt-image-cache.test.mjs
+          node --test tests/liamgpt-image-cache.test.mjs tests/game-player.test.mjs tests/texture-polish.test.mjs
