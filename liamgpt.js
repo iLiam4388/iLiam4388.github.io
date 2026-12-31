@@ -300,7 +300,8 @@ async function refreshBilling(){
  if(!user)return;const account=user,id=epoch;
  try{const r=await api(account,'/pro/status');if(id!==epoch)return;billing=r;
   $('pro-purchase').hidden=adminPro&&!r.canManage;
-  $('pro-purchase').textContent=r.canManage?'Manage subscription':'Subscribe for $5/month';
+  $('pro-sales-copy').hidden=adminPro||r.canManage;
+  $('pro-purchase').textContent=r.canManage?'Manage subscription':'Subscribe for $2/month';
   $('pro-adult-option').hidden=adminPro||r.canManage||!r.checkoutEnabled||!r.needsAdultConfirmation;
   syncPurchaseButton();
   $('pro-status').textContent=adminPro?'LiamGPT Pro is included with your Admin access.'+(r.canManage?' You can manage your existing billing below.':''):r.canManage?(r.active?'Your subscription is active.':'Manage your billing or payment status.'):r.checkoutEnabled?'':'Checkout is not available for this account yet.';
