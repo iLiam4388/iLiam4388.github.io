@@ -146,7 +146,6 @@
   :is(#lithium-test, #media-preview) [data-lithium-open]:hover { transform: none; }
 }
 
-#media-preview header { grid-template-columns: 1fr auto auto; }
 #media-preview .lithium-brand { min-width: 0; }
 #media-preview .lithium-test-art { width: 100%; }
 @media (max-width: 360px) {

@@ -6,7 +6,7 @@ document.head.append(styles);
 
 const sites = [
   ['Liam Lithium', 'Chat, call friends and share your screen.', 'images/liam-lithium-logo.svg', 'https://liamlithium.github.io/'],
-  ['Liam’s Media', 'Watch videos, join live shows and vote in polls.', 'liams-media.svg', 'https://liams-media.liams-media-network.workers.dev/'],
+  ['Liam’s Media', 'Watch videos, join live shows and vote in polls.', 'liams-media.svg', 'https://liams-media.github.io/'],
   ['GCA', 'Play Grand City Adventures.', 'images/gca.svg', 'https://gcagame.github.io/']
 ];
 
